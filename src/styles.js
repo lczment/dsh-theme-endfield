@@ -805,5 +805,15 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   letter-spacing: 0.1em;
 }
 
+/* Synchronized GPU depth-recede on underlying DSH workspace when Watch/Settings is open */
+body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
+  transition: transform 320ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 280ms ease-out;
+  transform-origin: center center;
+}
+body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
+  transform: scale(0.985);
+  opacity: 0.42;
+}
+
 `;
 }

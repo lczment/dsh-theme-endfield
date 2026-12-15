@@ -382,12 +382,22 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 }
 
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
+@keyframes ef-settings-plate-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
 .AnXs9G_panel[data-ef-watch-home] {
   background: transparent !important;
 }
 .AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]) > .AnXs9G_mask {
   background: transparent !important;
+}
+.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-bridge-dark="1"], [data-ef-settings-exit="1"]) > .AnXs9G_mask {
+  background: #0b1015 !important;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open="1"]:not([data-ef-watch-home]) {
+  animation: ef-settings-plate-in 200ms ease-out both;
 }
 .AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;

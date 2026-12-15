@@ -261,15 +261,73 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
   function SettingsSurface({ panel, cfg, busy, onWatchHomeChange }) {
     const [home, setHome] = React.useState(true);
     const [rows, setRows] = React.useState(() => readSectionsFromPanel(panel));
-    const goHome = React.useCallback(() => setHome(true), []);
-    const close = React.useCallback(() => panel.querySelector(".AnXs9G_close")?.click(), [panel]);
+    const transitioningRef = React.useRef(false);
+    const transitionTimerRef = React.useRef(null);
+    const transitionAnimsRef = React.useRef([]);
+
+    const clearExitTransition = React.useCallback(() => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      for (const a of transitionAnimsRef.current) {
+        try { a.cancel(); } catch {}
+      }
+      transitionAnimsRef.current.length = 0;
+      transitioningRef.current = false;
+      panel.removeAttribute("data-ef-settings-exit");
+    }, [panel]);
+
+    const goHome = React.useCallback(() => {
+      if (home || transitioningRef.current) return;
+      if (cfg.motion === "reduced") {
+        setHome(true);
+        return;
+      }
+      transitioningRef.current = true;
+      panel.setAttribute("data-ef-settings-exit", "1");
+      const targets = [panel.querySelector(".AnXs9G_nav"), panel.querySelector(".AnXs9G_content")].filter(Boolean);
+      for (const el of targets) {
+        if (typeof el.animate === "function") {
+          try {
+            transitionAnimsRef.current.push(
+              el.animate(
+                [
+                  { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+                  { opacity: 0, transform: "translate3d(0, 10px, 0) scale(0.992)" },
+                ],
+                { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+              ),
+            );
+          } catch {}
+        }
+      }
+      transitionTimerRef.current = window.setTimeout(() => {
+        clearExitTransition();
+        setHome(true);
+      }, 190);
+    }, [home, cfg.motion, panel, clearExitTransition]);
+
+    const close = React.useCallback(() => {
+      if (typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
+      panel.querySelector(".AnXs9G_close")?.click();
+    }, [panel]);
+
     const select = React.useCallback((label) => {
+      clearExitTransition();
       const list = readSectionsFromPanel(panel);
       const target = (label && list.find((r) => r.label === label)) || list.find((r) => r.active) || list[0];
       if (!target) return;
       if (!target.active) target.btn.click();
+      panel.removeAttribute("data-ef-bridge-dark");
       setHome(false);
-    }, [panel]);
+    }, [panel, clearExitTransition]);
+
+    React.useEffect(() => () => {
+      clearExitTransition();
+      panel.removeAttribute("data-ef-bridge-dark");
+      if (typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
+    }, [clearExitTransition, panel]);
 
     useLayout(() => {
       const nav = panel.querySelector(".AnXs9G_navList");
@@ -281,6 +339,9 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
     }, [panel]);
     useLayout(() => {
       panel.toggleAttribute("data-ef-watch-home", home);
+      if (!home && typeof document !== "undefined" && document.body) {
+        document.body.setAttribute("data-ef-surface-open", "1");
+      }
       onWatchHomeChange?.(home);
       const toggle = () => {
         if (home) panel.querySelector(".ef-wpc-overlay")?.dispatchEvent(new Event("ef-request-close"));
@@ -308,7 +369,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       };
     }, [home, panel, goHome, select, onWatchHomeChange]);
     return home
-      ? ReactDOM.createPortal(h(SettingsWatch, { open: true, onClose: close, busy, sections: rows, onSection: select }), panel)
+      ? ReactDOM.createPortal(h(SettingsWatch, { open: true, onClose: close, busy, sections: rows, onSection: select, hostPanel: panel }), panel)
       : h(GameSettingSidebar, { panelEl: panel, cfg, returnHome: goHome });
   }
 
@@ -536,7 +597,7 @@ export function makeWatchHubOverlay(React, controller) {
     return h("span", { className: "ef-ugui-banner-clock" }, clock);
   }
 
-  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection }) {
+  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection, hostPanel }) {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [mounted, setMounted] = React.useState(false);
     const [scene, setScene] = React.useState(() => cachedWatchScene);
@@ -584,32 +645,43 @@ export function makeWatchHubOverlay(React, controller) {
       cancelBackdropAnims();
     }, [cancelBackdropAnims]);
 
-    const requestClose = React.useCallback((afterFn) => {
+    const requestClose = React.useCallback((afterFn, opts = {}) => {
       if (closingRef.current || !mountedRef.current) return;
       closingRef.current = true;
       stopPlayback();
+      const speed = opts.speed || 1;
+      const keepBridge = !!opts.keepBackdropBridge;
+      if (!keepBridge && typeof document !== "undefined") {
+        document.body?.removeAttribute("data-ef-surface-open");
+      }
+      if (keepBridge && hostPanel) {
+        hostPanel.setAttribute("data-ef-bridge-dark", "1");
+      }
       controller.audio.play("close");
       const finishClose = () => {
         if (!closingRef.current) return;
         closingRef.current = false;
         stopPlayback();
-        mountedRef.current = false;
-        setMounted(false);
-        closeRef.current();
-        if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
-        focusRef.current = null;
+        if (!keepBridge) {
+          mountedRef.current = false;
+          setMounted(false);
+          closeRef.current();
+          if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
+          focusRef.current = null;
+        }
         if (typeof afterFn === "function") afterFn();
       };
       if (controller.getConfig().motion === "reduced" || !stageRef.current) {
         finishClose();
         return;
       }
+      const outMs = Math.round(300 / speed);
       if (backdropRef.current?.animate) {
         try {
           backdropAnimsRef.current.push(
             backdropRef.current.animate(
               [{ opacity: 1 }, { opacity: 0 }],
-              { duration: 300, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+              { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
             ),
           );
         } catch {}
@@ -619,16 +691,16 @@ export function makeWatchHubOverlay(React, controller) {
           backdropAnimsRef.current.push(
             bgImgRef.current.animate(
               [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.03) translateZ(0)" }],
-              { duration: 300, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+              { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
             ),
           );
         } catch {}
       }
-      closeTimerRef.current = window.setTimeout(finishClose, 420);
+      closeTimerRef.current = window.setTimeout(finishClose, Math.round(420 / speed));
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
-        baseline: "start", keepFinalStyle: true, onComplete: finishClose,
+        baseline: "start", speed, keepFinalStyle: true, onComplete: finishClose,
       });
-    }, [stopPlayback]);
+    }, [stopPlayback, hostPanel]);
 
     // Keep the external toggle, the in-scene close buttons and rapid reopens
     // on one state machine. Changing settings must not re-open the overlay.
@@ -695,6 +767,7 @@ export function makeWatchHubOverlay(React, controller) {
     // pose. Resizing, the clock, sound and palette changes do not restart it.
     useWatchLayout(() => {
       if (!mounted || !open || !scene || !stageRef.current || prefersStill || closingRef.current) return;
+      if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
       let active = true;
       cancelBackdropAnims();
       if (backdropRef.current?.animate) {
@@ -735,7 +808,8 @@ export function makeWatchHubOverlay(React, controller) {
     useWatchLayout(() => () => {
       closingRef.current = false;
       stopPlayback();
-    }, [stopPlayback]);
+      if (!hostPanel && typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
+    }, [stopPlayback, hostPanel]);
 
     const prevViewRef = React.useRef(null);
     useWatchLayout(() => {
@@ -778,10 +852,14 @@ export function makeWatchHubOverlay(React, controller) {
     const openWatchSettings = React.useCallback(
       (targetLabel) => {
         if (closingRef.current) return;
-        if (onSection) onSection(targetLabel);
-        else requestClose(() => runAfterClose(() => controller.openSettings(targetLabel)));
+        if (onSection) {
+          if (prefersStill) onSection(targetLabel);
+          else requestClose(() => onSection(targetLabel), { speed: 1.35, keepBackdropBridge: true });
+        } else {
+          requestClose(() => runAfterClose(() => controller.openSettings(targetLabel)));
+        }
       },
-      [requestClose, runAfterClose, onSection],
+      [requestClose, runAfterClose, onSection, prefersStill],
     );
 
     const cyclePreset = React.useCallback(() => {

@@ -106,7 +106,7 @@ export function createPlugin(React, ReactDOM) {
         }
       };
 
-      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero"];
+      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open"];
       function setFlag(body, name, value) {
         const attr = "data-ef-" + name;
         if (body.getAttribute(attr) !== value) body.setAttribute(attr, value);
