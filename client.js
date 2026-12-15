@@ -284,10 +284,7 @@ function compileClipKeyframes(clip, opts = {}) {
         dz = null;
       }
       const texStY = s["material._MainTex_ST.y"];
-      if (typeof texStY === "number") {
-        const revealY = 1 / Math.max(0.25, texStY);
-        sy = (typeof sy === "number" ? sy : 1) * revealY;
-      }
+      const revealScaleY = typeof texStY === "number" ? 1 / Math.max(0.25, texStY) : null;
 
       let rotZ = null, rotX = null;
       if (hasQuat) {
@@ -326,6 +323,7 @@ function compileClipKeyframes(clip, opts = {}) {
         sx,
         sy,
         perspScale,
+        revealScaleY,
         rotZ,
         rotX,
         imageAlpha,
@@ -367,9 +365,10 @@ function buildTransformString(frame, baseSx, baseSy, baseRot) {
   if (frame.rotX != null) parts.push("rotateX(" + frame.rotX.toFixed(4) + "deg)");
 
   const pScale = typeof frame.perspScale === "number" ? frame.perspScale : 1;
+  const rScaleY = typeof frame.revealScaleY === "number" ? frame.revealScaleY : 1;
   const sx = (typeof frame.sx === "number" ? frame.sx : baseSx) * pScale;
-  const sy = (typeof frame.sy === "number" ? frame.sy : baseSy) * pScale;
-  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number" || typeof frame.perspScale === "number") {
+  const sy = (typeof frame.sy === "number" ? frame.sy : baseSy) * pScale * rScaleY;
+  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number" || typeof frame.perspScale === "number" || typeof frame.revealScaleY === "number") {
     parts.push(`scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`);
   }
 
@@ -410,7 +409,7 @@ function queryTargets(rootEl, path) {
 
 function hasClipTransform(f) {
   return f.dx != null || f.dy != null || f.dz != null ||
-    f.sx != null || f.sy != null || f.perspScale != null || f.rotZ != null || f.rotX != null;
+    f.sx != null || f.sy != null || f.perspScale != null || f.revealScaleY != null || f.rotZ != null || f.rotX != null;
 }
 
 // Bind a fresh scene once per play, so React can replace nodes between runs.
@@ -478,7 +477,7 @@ function sampleClipFrame(frames, offset) {
   if (offset === b.offset) return b;
   const mix = (offset - a.offset) / (b.offset - a.offset);
   const f = { ...a };
-  for (const k of ["dx", "dy", "dz", "sx", "sy", "perspScale", "rotZ", "rotX", "opacity"]) {
+  for (const k of ["dx", "dy", "dz", "sx", "sy", "perspScale", "revealScaleY", "rotZ", "rotX", "opacity"]) {
     if (a[k] != null) f[k] = a[k] + (b[k] - a[k]) * mix;
   }
   if (f.visibility) f.opacity = a.opacity;
@@ -688,10 +687,10 @@ class EndfieldAnimPlayer {
       completed = true;
       if (timerId != null) clearTimeout(timerId);
       timerId = null;
-      // A held last frame belongs to this run until stop/dispose, including
-      // reduced motion. Do not leak forwards-filled effects after unmount.
-      if (!opts.keepFinalStyle || (!animations.length && !fallback.length)) release();
+      // Invoke onComplete BEFORE releasing this clip's forwards-filled effects so a
+      // chained clip (e.g. watch_in01 -> watch_loop) attaches on the exact same tick!
       if (typeof opts.onComplete === "function") opts.onComplete();
+      if (!opts.keepFinalStyle || (!animations.length && !fallback.length)) release();
     };
     this.activeRuns.add(run);
     channels.set(clipName, run);
@@ -2061,7 +2060,17 @@ function makeUguiRenderer(React) {
     if (node.active === false && !hint && !forceActiveSet?.has(fullPath) && !forceActiveSet?.has(relPath)) return null;
     const binding = bindings?.[relPath] || bindings?.[fullPath];
     const clickable = !!binding?.onClick;
-    const layoutBox = getUguiRect(node, parentW, parentH, isRoot, parentHasRect);
+    let layoutBox = getUguiRect(node, parentW, parentH, isRoot, parentHasRect);
+    if (typeof binding?.rotZOverride === "number") {
+      const tParts = [];
+      if (Math.abs(layoutBox.scaleX - 1) > 0.001 || Math.abs(layoutBox.scaleY - 1) > 0.001) {
+        tParts.push(`scale(${layoutBox.scaleX}, ${layoutBox.scaleY})`);
+      }
+      if (Math.abs(binding.rotZOverride) > 0.01) {
+        tParts.push(`rotate(${-binding.rotZOverride}deg)`);
+      }
+      layoutBox = { ...layoutBox, rotZ: binding.rotZOverride, transform: tParts.join(" ") };
+    }
     const lay = node.layout;
     const row = binding?.layoutOverride === "row";
 
@@ -3248,14 +3257,17 @@ function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/Map": { zIndex: 1 },
         "Content/WatchNode/Watch_Dot": { zIndex: 2 },
         "Content/WatchNode/canvas_watch": { zIndex: 3 },
-        "Content/WatchNode/EndfieldLogo": { zIndex: 4, className: "ef-ugui-gpu" },
-        "Content/WatchNode/canvas_watch/MiddleDecoNode/OutRingNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/EndfieldLogo": { zIndex: 4, className: "ef-ugui-gpu", rotZOverride: 0 },
+        "Content/WatchNode/Map/RegionRoot/TerrainBackGround": { styleOverride: { opacity: 0.6 } },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/OutRingNode": { className: "ef-ugui-gpu", rotZOverride: 0 },
         "Content/WatchNode/canvas_watch/MiddleDecoNode/MainRingNode": { className: "ef-ugui-gpu" },
         "Content/WatchNode/canvas_watch/MiddleDecoNode/YellowRingNode": { className: "ef-ugui-gpu" },
-        "Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode": { className: "ef-ugui-gpu" },
-        "Content/WatchNode/canvas_watch/MiddleDecoNode/TriagleNode": { className: "ef-ugui-gpu" },
-        "Content/WatchNode/canvas_watch/MiddleDecoNode/MeshNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode": { className: "ef-ugui-gpu", rotZOverride: 0 },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/TriagleNode": { className: "ef-ugui-gpu", rotZOverride: 0 },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/YellowLineNode": { rotZOverride: 0 },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/MeshNode": { className: "ef-ugui-gpu", rotZOverride: 0 },
         "Content/WatchNode/canvas_watch/MiddleDecoNode/DecoOut": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/MiddleRing01": { mirrorPlane: true, styleOverride: { opacity: 0.9 } },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01": { className: "ef-ugui-gpu" },
         "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode": { className: "ef-ugui-gpu" },
         // RawImage bindings use the material tints from the Prefab. The
@@ -3276,7 +3288,6 @@ function makeWatchHubOverlay(React, controller) {
           noMaskTint: true,
           imgFilter: "sepia(1) saturate(4) hue-rotate(155deg)",
         },
-        "Content/WatchNode/canvas_watch/MiddleDecoNode/MiddleRing01": { mirrorPlane: true },
         "Content/WatchNode/canvas_watch/HudBgShdow": { hideSelfImage: true },
         "Content/WatchNode/canvas_watch/FullScreenCloseBtn": {
           zIndex: 0, quiet: true, className: "ef-ugui-backdrop", onClick: () => requestClose(),

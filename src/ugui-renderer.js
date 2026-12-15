@@ -191,7 +191,17 @@ export function makeUguiRenderer(React) {
     if (node.active === false && !hint && !forceActiveSet?.has(fullPath) && !forceActiveSet?.has(relPath)) return null;
     const binding = bindings?.[relPath] || bindings?.[fullPath];
     const clickable = !!binding?.onClick;
-    const layoutBox = getUguiRect(node, parentW, parentH, isRoot, parentHasRect);
+    let layoutBox = getUguiRect(node, parentW, parentH, isRoot, parentHasRect);
+    if (typeof binding?.rotZOverride === "number") {
+      const tParts = [];
+      if (Math.abs(layoutBox.scaleX - 1) > 0.001 || Math.abs(layoutBox.scaleY - 1) > 0.001) {
+        tParts.push(`scale(${layoutBox.scaleX}, ${layoutBox.scaleY})`);
+      }
+      if (Math.abs(binding.rotZOverride) > 0.01) {
+        tParts.push(`rotate(${-binding.rotZOverride}deg)`);
+      }
+      layoutBox = { ...layoutBox, rotZ: binding.rotZOverride, transform: tParts.join(" ") };
+    }
     const lay = node.layout;
     const row = binding?.layoutOverride === "row";
 

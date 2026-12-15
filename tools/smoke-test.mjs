@@ -215,6 +215,17 @@ async function testHostAndAssets(assetUrls) {
     assert.ok(blueLoop && blueLoop.some((f) => Math.abs(f.rotZ) > 10), "watch_loop BlueRingNode must rotate");
     assert.ok(logoLoop && logoLoop.some((f) => Math.abs(f.rotZ) > 45), "watch_loop EndfieldLogo must rotate");
 
+    // 4c. Seam continuity: every watch_loop node must match watch_in01 end angle (<0.05deg),
+    // and TechLine revealScaleY must preserve static baseSy (~50.55) instead of snapping to 1.
+    for (const [p, lFrames] of loopCompiled.entries()) {
+      const iFrames = inCompiled.get(p);
+      if (iFrames && iFrames.at(-1).rotZ != null) {
+        assert.ok(Math.abs(iFrames.at(-1).rotZ - lFrames[0].rotZ) < 0.05, `${p} watch_in01 end rotZ must match watch_loop start rotZ`);
+      }
+    }
+    const techIn = inCompiled.get("Content/WatchNode/canvas_watch/MiddleDecoNode/TechLineNode/LeftTechline");
+    assert.ok(techIn && techIn.at(-1).sy === null && Math.abs((techIn.at(-1).revealScaleY ?? 0) - 1) < 0.01, "TechLine must preserve baseSy via revealScaleY");
+
     const outCompiled = compileClipKeyframes(clips.watch_out, { baseline: "start" });
     assert.ok(Math.abs(outCompiled.get("Content/WatchNode").at(-1).rotX - 50) < .05);
     await testWatchNativePlayback(clips);
@@ -399,6 +410,7 @@ function testClient() {
   assert.ok(clientCode.includes('openWatchSettings("终末地主题")') && clientCode.includes('openWatchSettings("模型")'), "missing bottom blade shortcuts");
   assert.ok(clientCode.includes("readOperatorProfile") && clientCode.includes("zSpNNG_image"), "missing user avatar sync");
   assert.ok(clientCode.includes("ef-wpc-bg") && clientCode.includes('height: "1100px"'), "missing Watch GPU perf optimizations");
+  assert.ok(clientCode.includes("rotZOverride: 0"), "missing Prefab mid-loop rotation normalization");
   assert.ok(clientCode.includes("uploadMedia") && clientCode.includes("/endfield-theme/media"), "missing custom media upload client wiring");
 
   // Performance invariants: zero CPU pixel tinting & zero full-screen 18px blur

@@ -159,10 +159,7 @@ export function compileClipKeyframes(clip, opts = {}) {
         dz = null;
       }
       const texStY = s["material._MainTex_ST.y"];
-      if (typeof texStY === "number") {
-        const revealY = 1 / Math.max(0.25, texStY);
-        sy = (typeof sy === "number" ? sy : 1) * revealY;
-      }
+      const revealScaleY = typeof texStY === "number" ? 1 / Math.max(0.25, texStY) : null;
 
       let rotZ = null, rotX = null;
       if (hasQuat) {
@@ -201,6 +198,7 @@ export function compileClipKeyframes(clip, opts = {}) {
         sx,
         sy,
         perspScale,
+        revealScaleY,
         rotZ,
         rotX,
         imageAlpha,
@@ -242,9 +240,10 @@ function buildTransformString(frame, baseSx, baseSy, baseRot) {
   if (frame.rotX != null) parts.push("rotateX(" + frame.rotX.toFixed(4) + "deg)");
 
   const pScale = typeof frame.perspScale === "number" ? frame.perspScale : 1;
+  const rScaleY = typeof frame.revealScaleY === "number" ? frame.revealScaleY : 1;
   const sx = (typeof frame.sx === "number" ? frame.sx : baseSx) * pScale;
-  const sy = (typeof frame.sy === "number" ? frame.sy : baseSy) * pScale;
-  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number" || typeof frame.perspScale === "number") {
+  const sy = (typeof frame.sy === "number" ? frame.sy : baseSy) * pScale * rScaleY;
+  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number" || typeof frame.perspScale === "number" || typeof frame.revealScaleY === "number") {
     parts.push(`scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`);
   }
 
@@ -285,7 +284,7 @@ function queryTargets(rootEl, path) {
 
 function hasClipTransform(f) {
   return f.dx != null || f.dy != null || f.dz != null ||
-    f.sx != null || f.sy != null || f.perspScale != null || f.rotZ != null || f.rotX != null;
+    f.sx != null || f.sy != null || f.perspScale != null || f.revealScaleY != null || f.rotZ != null || f.rotX != null;
 }
 
 // Bind a fresh scene once per play, so React can replace nodes between runs.
@@ -353,7 +352,7 @@ function sampleClipFrame(frames, offset) {
   if (offset === b.offset) return b;
   const mix = (offset - a.offset) / (b.offset - a.offset);
   const f = { ...a };
-  for (const k of ["dx", "dy", "dz", "sx", "sy", "perspScale", "rotZ", "rotX", "opacity"]) {
+  for (const k of ["dx", "dy", "dz", "sx", "sy", "perspScale", "revealScaleY", "rotZ", "rotX", "opacity"]) {
     if (a[k] != null) f[k] = a[k] + (b[k] - a[k]) * mix;
   }
   if (f.visibility) f.opacity = a.opacity;
@@ -563,10 +562,10 @@ export class EndfieldAnimPlayer {
       completed = true;
       if (timerId != null) clearTimeout(timerId);
       timerId = null;
-      // A held last frame belongs to this run until stop/dispose, including
-      // reduced motion. Do not leak forwards-filled effects after unmount.
-      if (!opts.keepFinalStyle || (!animations.length && !fallback.length)) release();
+      // Invoke onComplete BEFORE releasing this clip's forwards-filled effects so a
+      // chained clip (e.g. watch_in01 -> watch_loop) attaches on the exact same tick!
       if (typeof opts.onComplete === "function") opts.onComplete();
+      if (!opts.keepFinalStyle || (!animations.length && !fallback.length)) release();
     };
     this.activeRuns.add(run);
     channels.set(clipName, run);
