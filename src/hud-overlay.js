@@ -186,11 +186,12 @@ export function makeHudOverlay(React, ReactDOM, controller) {
               panel.dispatchEvent(new Event("ef-toggle-watch"));
             return;
           }
-          const trigger = document.querySelector('.AnXs9G_trigger, .wtg9ga_settingsArea button[aria-haspopup="dialog"]');
-          if (trigger && !trigger.disabled) {
-            if (force !== false) trigger.click();
+          if (force === false) {
+            setOpen(false);
             return;
           }
+          controller.consumePendingSection();
+          if (controller.openNativeSettings()) return;
         }
         setOpen((was) => typeof force === "boolean" ? force : !was);
       });

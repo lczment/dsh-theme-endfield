@@ -68,6 +68,25 @@ export function createPlugin(React, ReactDOM) {
       let saveTimer = null;
       let pendingSave = null;
       let saving = false;
+      let pendingSection = null;
+      let shortcutsSvc = ctx.shortcuts || null;
+      if (!shortcutsSvc && typeof ctx.inject === "function") {
+        ctx.inject(["shortcuts"], (scope) => {
+          shortcutsSvc = scope?.shortcuts || null;
+          return () => { shortcutsSvc = null; };
+        });
+      }
+      const runShortcutCommand = (id, modal = null) => {
+        try {
+          const cmd = shortcutsSvc?.registry?.commands?.get(id);
+          const res = cmd?.resolve?.({ modal, region: "page" });
+          if (res?.status === "handled" && typeof res.run === "function") {
+            res.run();
+            return true;
+          }
+        } catch {}
+        return false;
+      };
       const media = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
       const effectiveConfig = () => media?.matches ? { ...cfg, motion: "reduced" } : cfg;
       const notify = () => {
@@ -207,11 +226,49 @@ export function createPlugin(React, ReactDOM) {
           watchHubListeners.add(fn);
           return () => watchHubListeners.delete(fn);
         },
+        setPendingSection: (label) => {
+          pendingSection = { label: label || "", expiresAt: Date.now() + 3000 };
+        },
+        consumePendingSection: () => {
+          const cur = pendingSection;
+          pendingSection = null;
+          if (!cur || Date.now() > cur.expiresAt) return null;
+          return cur.label;
+        },
+        openNativeSettings: () => {
+          if (typeof document === "undefined") return false;
+          const trigger = document.querySelector(
+            '.wtg9ga_settingsArea button[aria-haspopup="dialog"], .AnXs9G_trigger',
+          );
+          if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.disabled) {
+            trigger.click();
+            return true;
+          }
+          if (runShortcutCommand("settings.open", null)) return true;
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: ",", code: "Comma", ctrlKey: true, bubbles: true }),
+          );
+          return !(typeof window !== "undefined" && window.dshDesktop?.keyboard);
+        },
+        triggerNewSessionCommand: () => {
+          if (typeof document === "undefined") return false;
+          const btn = document.querySelector(".wtg9ga_newSession");
+          if (btn instanceof HTMLElement && btn.isConnected && !btn.disabled) {
+            btn.click();
+            return true;
+          }
+          if (runShortcutCommand("session.new", null)) return true;
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true, bubbles: true }),
+          );
+          return !(typeof window !== "undefined" && window.dshDesktop?.keyboard);
+        },
         openSettings: (label) => {
           if (typeof document === "undefined") return;
           cancelSection();
           const existing = document.querySelector('[data-shortcut-modal="settings"]');
           if (existing) {
+            controller.setPendingSection(label || "");
             existing.dispatchEvent(new CustomEvent("ef-open-section", { detail: label || "" }));
             if (!cfg.radialSettings && label) {
               const row = matchSettingSection(readSectionsFromPanel(existing), label);
@@ -219,17 +276,9 @@ export function createPlugin(React, ReactDOM) {
             }
             return;
           }
+          controller.setPendingSection(label || "");
           selectWhenReady(label);
-          const trigger = document.querySelector(
-            '.wtg9ga_settingsArea button[aria-haspopup="dialog"], .AnXs9G_trigger',
-          );
-          if (trigger instanceof HTMLElement) {
-            trigger.click();
-            return;
-          }
-          document.dispatchEvent(
-            new KeyboardEvent("keydown", { key: ",", code: "Comma", ctrlKey: true, bubbles: true }),
-          );
+          controller.openNativeSettings();
         },
         subscribe: (fn) => {
           listeners.add(fn);

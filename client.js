@@ -2555,7 +2555,11 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
   const SettingsWatch = React.memo(makeWatchHubOverlay(React, controller));
 
   function SettingsSurface({ panel, cfg, busy, onWatchHomeChange }) {
-    const [home, setHome] = React.useState(true);
+    const initialSectionRef = React.useRef(undefined);
+    if (initialSectionRef.current === undefined) {
+      initialSectionRef.current = controller.consumePendingSection();
+    }
+    const [home, setHome] = React.useState(() => initialSectionRef.current === null);
     const [rows, setRows] = React.useState(() => readSectionsFromPanel(panel));
     const transitioningRef = React.useRef(false);
     const transitionTimerRef = React.useRef(null);
@@ -2644,6 +2648,17 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       return () => observer.disconnect();
     }, [panel]);
     useLayout(() => {
+      if (initialSectionRef.current === null) return;
+      const list = readSectionsFromPanel(panel);
+      if (!list.length) return;
+      const pending = initialSectionRef.current;
+      initialSectionRef.current = null;
+      const target = (pending && matchSettingSection(list, pending)) || list.find((r) => r.active) || list[0];
+      if (target && !target.active) target.btn.click();
+      panel.removeAttribute("data-ef-bridge-dark");
+    }, [panel, rows]);
+
+    useLayout(() => {
       panel.toggleAttribute("data-ef-watch-home", home);
       if (!home && typeof document !== "undefined" && document.body) {
         document.body.setAttribute("data-ef-surface-open", "1");
@@ -2653,7 +2668,11 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
         if (home) panel.querySelector(".ef-wpc-overlay")?.dispatchEvent(new Event("ef-request-close"));
         else goHome();
       };
-      const openSection = (e) => select(typeof e?.detail === "string" && e.detail ? e.detail : undefined);
+      const openSection = (e) => {
+        controller.consumePendingSection();
+        initialSectionRef.current = null;
+        select(typeof e?.detail === "string" && e.detail ? e.detail : undefined);
+      };
       const escape = (e) => {
         if (home || e.key !== "Escape" || e.defaultPrevented || e.isComposing ||
             !panel.contains(document.activeElement) ||
@@ -2681,7 +2700,8 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
 
   function RadialSettingsBridge({ busy, onWatchHomeChange }) {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
-    const [panel, setPanel] = React.useState(null);
+    const [panelState, setPanelState] = React.useState({ el: null, key: 0 });
+    const panelSeqRef = React.useRef(0);
     const active = !!(cfg.enabled && cfg.radialSettings && ReactDOM?.createPortal);
     React.useEffect(() => controller.subscribe((next) => {
       setCfg((old) => old.enabled === next.enabled && old.radialSettings === next.radialSettings &&
@@ -2706,7 +2726,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
         current?.setAttribute("data-ef-radial-open", "1");
         current?.setAttribute("data-ef-watch-home", "");
         overlay?.setAttribute("data-ef-radial-open", "1");
-        setPanel(el);
+        setPanelState(el ? { el, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
       };
       // DSH portals its settings overlay directly to body. Streaming chat text,
       // the Watch tree and slider edits never reach this observer.
@@ -2724,15 +2744,15 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       observer.observe(document.body, { childList: true });
       const existing = document.querySelector(panelSelector);
       if (existing) attach(existing);
-      else setPanel(null);
+      else setPanelState({ el: null, key: panelSeqRef.current });
       return () => {
         observer.disconnect();
         detach();
       };
     }, [active]);
 
-    if (!active || !panel?.isConnected) return null;
-    return h(SettingsSurface, { panel, cfg, busy, onWatchHomeChange });
+    if (!active || !panelState.el?.isConnected) return null;
+    return h(SettingsSurface, { key: panelState.key, panel: panelState.el, cfg, busy, onWatchHomeChange });
   }
 
   RadialSettingsBridge.displayName = "EndfieldRadialSettingsBridge";
@@ -3228,14 +3248,7 @@ function makeWatchHubOverlay(React, controller) {
 
     const triggerNewSession = React.useCallback(() => {
       requestClose(() => {
-        runAfterClose(() => {
-          const btn = document.querySelector(".wtg9ga_newSession");
-          if (btn instanceof HTMLElement) {
-            btn.click();
-          } else {
-            document.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true, bubbles: true }));
-          }
-        });
+        runAfterClose(() => controller.triggerNewSessionCommand());
       });
     }, [requestClose, runAfterClose]);
 
@@ -3869,11 +3882,12 @@ function makeHudOverlay(React, ReactDOM, controller) {
               panel.dispatchEvent(new Event("ef-toggle-watch"));
             return;
           }
-          const trigger = document.querySelector('.AnXs9G_trigger, .wtg9ga_settingsArea button[aria-haspopup="dialog"]');
-          if (trigger && !trigger.disabled) {
-            if (force !== false) trigger.click();
+          if (force === false) {
+            setOpen(false);
             return;
           }
+          controller.consumePendingSection();
+          if (controller.openNativeSettings()) return;
         }
         setOpen((was) => typeof force === "boolean" ? force : !was);
       });
@@ -5104,6 +5118,25 @@ function createPlugin(React, ReactDOM) {
       let saveTimer = null;
       let pendingSave = null;
       let saving = false;
+      let pendingSection = null;
+      let shortcutsSvc = ctx.shortcuts || null;
+      if (!shortcutsSvc && typeof ctx.inject === "function") {
+        ctx.inject(["shortcuts"], (scope) => {
+          shortcutsSvc = scope?.shortcuts || null;
+          return () => { shortcutsSvc = null; };
+        });
+      }
+      const runShortcutCommand = (id, modal = null) => {
+        try {
+          const cmd = shortcutsSvc?.registry?.commands?.get(id);
+          const res = cmd?.resolve?.({ modal, region: "page" });
+          if (res?.status === "handled" && typeof res.run === "function") {
+            res.run();
+            return true;
+          }
+        } catch {}
+        return false;
+      };
       const media = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
       const effectiveConfig = () => media?.matches ? { ...cfg, motion: "reduced" } : cfg;
       const notify = () => {
@@ -5243,11 +5276,49 @@ function createPlugin(React, ReactDOM) {
           watchHubListeners.add(fn);
           return () => watchHubListeners.delete(fn);
         },
+        setPendingSection: (label) => {
+          pendingSection = { label: label || "", expiresAt: Date.now() + 3000 };
+        },
+        consumePendingSection: () => {
+          const cur = pendingSection;
+          pendingSection = null;
+          if (!cur || Date.now() > cur.expiresAt) return null;
+          return cur.label;
+        },
+        openNativeSettings: () => {
+          if (typeof document === "undefined") return false;
+          const trigger = document.querySelector(
+            '.wtg9ga_settingsArea button[aria-haspopup="dialog"], .AnXs9G_trigger',
+          );
+          if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.disabled) {
+            trigger.click();
+            return true;
+          }
+          if (runShortcutCommand("settings.open", null)) return true;
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: ",", code: "Comma", ctrlKey: true, bubbles: true }),
+          );
+          return !(typeof window !== "undefined" && window.dshDesktop?.keyboard);
+        },
+        triggerNewSessionCommand: () => {
+          if (typeof document === "undefined") return false;
+          const btn = document.querySelector(".wtg9ga_newSession");
+          if (btn instanceof HTMLElement && btn.isConnected && !btn.disabled) {
+            btn.click();
+            return true;
+          }
+          if (runShortcutCommand("session.new", null)) return true;
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true, bubbles: true }),
+          );
+          return !(typeof window !== "undefined" && window.dshDesktop?.keyboard);
+        },
         openSettings: (label) => {
           if (typeof document === "undefined") return;
           cancelSection();
           const existing = document.querySelector('[data-shortcut-modal="settings"]');
           if (existing) {
+            controller.setPendingSection(label || "");
             existing.dispatchEvent(new CustomEvent("ef-open-section", { detail: label || "" }));
             if (!cfg.radialSettings && label) {
               const row = matchSettingSection(readSectionsFromPanel(existing), label);
@@ -5255,17 +5326,9 @@ function createPlugin(React, ReactDOM) {
             }
             return;
           }
+          controller.setPendingSection(label || "");
           selectWhenReady(label);
-          const trigger = document.querySelector(
-            '.wtg9ga_settingsArea button[aria-haspopup="dialog"], .AnXs9G_trigger',
-          );
-          if (trigger instanceof HTMLElement) {
-            trigger.click();
-            return;
-          }
-          document.dispatchEvent(
-            new KeyboardEvent("keydown", { key: ",", code: "Comma", ctrlKey: true, bubbles: true }),
-          );
+          controller.openNativeSettings();
         },
         subscribe: (fn) => {
           listeners.add(fn);

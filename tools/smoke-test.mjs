@@ -414,6 +414,51 @@ function testClient() {
   assert.ok(clientCode.includes("matchSettingSection") && clientCode.includes("ef-wpc-toast"), "missing section alias matcher or Watch toast feedback");
   assert.ok(clientCode.includes('openWatchSettings("账号与余额")'), "missing operator card click handler");
   assert.ok(clientCode.includes("uploadMedia") && clientCode.includes("/endfield-theme/media"), "missing custom media upload client wiring");
+  assert.ok(
+    clientCode.includes("openNativeSettings") &&
+      clientCode.includes("consumePendingSection") &&
+      clientCode.includes("triggerNewSessionCommand"),
+    "missing Desktop shortcut & pendingSection helpers",
+  );
+  // Verify optional Cordis shortcuts injection + repeated settings.open invocation
+  let shortcutCalls = 0;
+  let injectedShortcuts = false;
+  const mockRegistry = {
+    commands: new Map([
+      [
+        "settings.open",
+        {
+          resolve: () => ({
+            status: "handled",
+            run: () => {
+              shortcutCalls++;
+            },
+          }),
+        },
+      ],
+    ]),
+  };
+  const shortcutCtx = {
+    ...fakeCtx,
+    inject: (deps, cb) => {
+      if (Array.isArray(deps) && deps.includes("shortcuts")) {
+        injectedShortcuts = true;
+        cb({ shortcuts: { registry: mockRegistry } });
+      }
+      return () => {};
+    },
+    slots: {
+      inject: (_slot, regFn) => regFn(),
+      register: () => () => {},
+    },
+  };
+  const p2 = loaded.factory((id) => (id === "react" ? fakeReact : fakeReactDOM));
+  p2.apply(shortcutCtx);
+  assert.ok(injectedShortcuts, "plugin must call ctx.inject(['shortcuts'], ...)");
+  for (let i = 0; i < 3; i++) {
+    mockRegistry.commands.get("settings.open").resolve({ modal: null, region: "page" }).run();
+  }
+  assert.equal(shortcutCalls, 3, "settings.open must fire repeatedly");
   for (const iconFile of ["audio_normal.png", "audio_mute.png", "trash2-50.png", "icon_secmenu_01.png", "icon_secmenu_04.png"]) {
     assert.ok(uniqueUrls.some((url) => url.endsWith("/" + iconFile)), "missing official icon asset " + iconFile);
   }

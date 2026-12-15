@@ -316,7 +316,11 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
   const SettingsWatch = React.memo(makeWatchHubOverlay(React, controller));
 
   function SettingsSurface({ panel, cfg, busy, onWatchHomeChange }) {
-    const [home, setHome] = React.useState(true);
+    const initialSectionRef = React.useRef(undefined);
+    if (initialSectionRef.current === undefined) {
+      initialSectionRef.current = controller.consumePendingSection();
+    }
+    const [home, setHome] = React.useState(() => initialSectionRef.current === null);
     const [rows, setRows] = React.useState(() => readSectionsFromPanel(panel));
     const transitioningRef = React.useRef(false);
     const transitionTimerRef = React.useRef(null);
@@ -405,6 +409,17 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       return () => observer.disconnect();
     }, [panel]);
     useLayout(() => {
+      if (initialSectionRef.current === null) return;
+      const list = readSectionsFromPanel(panel);
+      if (!list.length) return;
+      const pending = initialSectionRef.current;
+      initialSectionRef.current = null;
+      const target = (pending && matchSettingSection(list, pending)) || list.find((r) => r.active) || list[0];
+      if (target && !target.active) target.btn.click();
+      panel.removeAttribute("data-ef-bridge-dark");
+    }, [panel, rows]);
+
+    useLayout(() => {
       panel.toggleAttribute("data-ef-watch-home", home);
       if (!home && typeof document !== "undefined" && document.body) {
         document.body.setAttribute("data-ef-surface-open", "1");
@@ -414,7 +429,11 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
         if (home) panel.querySelector(".ef-wpc-overlay")?.dispatchEvent(new Event("ef-request-close"));
         else goHome();
       };
-      const openSection = (e) => select(typeof e?.detail === "string" && e.detail ? e.detail : undefined);
+      const openSection = (e) => {
+        controller.consumePendingSection();
+        initialSectionRef.current = null;
+        select(typeof e?.detail === "string" && e.detail ? e.detail : undefined);
+      };
       const escape = (e) => {
         if (home || e.key !== "Escape" || e.defaultPrevented || e.isComposing ||
             !panel.contains(document.activeElement) ||
@@ -442,7 +461,8 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
 
   function RadialSettingsBridge({ busy, onWatchHomeChange }) {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
-    const [panel, setPanel] = React.useState(null);
+    const [panelState, setPanelState] = React.useState({ el: null, key: 0 });
+    const panelSeqRef = React.useRef(0);
     const active = !!(cfg.enabled && cfg.radialSettings && ReactDOM?.createPortal);
     React.useEffect(() => controller.subscribe((next) => {
       setCfg((old) => old.enabled === next.enabled && old.radialSettings === next.radialSettings &&
@@ -467,7 +487,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
         current?.setAttribute("data-ef-radial-open", "1");
         current?.setAttribute("data-ef-watch-home", "");
         overlay?.setAttribute("data-ef-radial-open", "1");
-        setPanel(el);
+        setPanelState(el ? { el, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
       };
       // DSH portals its settings overlay directly to body. Streaming chat text,
       // the Watch tree and slider edits never reach this observer.
@@ -485,15 +505,15 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       observer.observe(document.body, { childList: true });
       const existing = document.querySelector(panelSelector);
       if (existing) attach(existing);
-      else setPanel(null);
+      else setPanelState({ el: null, key: panelSeqRef.current });
       return () => {
         observer.disconnect();
         detach();
       };
     }, [active]);
 
-    if (!active || !panel?.isConnected) return null;
-    return h(SettingsSurface, { panel, cfg, busy, onWatchHomeChange });
+    if (!active || !panelState.el?.isConnected) return null;
+    return h(SettingsSurface, { key: panelState.key, panel: panelState.el, cfg, busy, onWatchHomeChange });
   }
 
   RadialSettingsBridge.displayName = "EndfieldRadialSettingsBridge";
@@ -989,14 +1009,7 @@ export function makeWatchHubOverlay(React, controller) {
 
     const triggerNewSession = React.useCallback(() => {
       requestClose(() => {
-        runAfterClose(() => {
-          const btn = document.querySelector(".wtg9ga_newSession");
-          if (btn instanceof HTMLElement) {
-            btn.click();
-          } else {
-            document.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ctrlKey: true, bubbles: true }));
-          }
-        });
+        runAfterClose(() => controller.triggerNewSessionCommand());
       });
     }, [requestClose, runAfterClose]);
 
