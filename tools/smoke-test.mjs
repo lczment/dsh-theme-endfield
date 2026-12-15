@@ -414,6 +414,14 @@ function testClient() {
   assert.ok(clientCode.includes("matchSettingSection") && clientCode.includes("ef-wpc-toast"), "missing section alias matcher or Watch toast feedback");
   assert.ok(clientCode.includes('openWatchSettings("账号与余额")'), "missing operator card click handler");
   assert.ok(clientCode.includes("uploadMedia") && clientCode.includes("/endfield-theme/media"), "missing custom media upload client wiring");
+  for (const iconFile of ["audio_normal.png", "audio_mute.png", "trash2-50.png", "icon_secmenu_01.png", "icon_secmenu_04.png"]) {
+    assert.ok(uniqueUrls.some((url) => url.endsWith("/" + iconFile)), "missing official icon asset " + iconFile);
+  }
+  assert.ok(
+    !clientCode.includes('"恢复原生"') && !clientCode.includes('"音效·开"') && !clientCode.includes('"重播开场"'),
+    "redundant Watch right-grid filler items must be removed",
+  );
+  assert.ok(clientCode.includes("BannerNode/News_Deco"), "BannerNode/News_Deco must be hidden");
 
   // Performance invariants: zero CPU pixel tinting & zero full-screen 18px blur
   assert.ok(!clientCode.includes("Logo_18_big.png"), "rating badge must not be used as the boot logo");

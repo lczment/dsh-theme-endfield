@@ -132,10 +132,11 @@ function uguiImage(h, img, binding, box) {
   const isGray = col[0] === col[1] && col[1] === col[2];
   const tinted = col[0] < 0.999 || col[1] < 0.999 || col[2] < 0.999;
   const sliced = img.type === 1 && border && border.some((side) => side > 0);
+  const keepAspect = binding?.preserveAspect ?? img.preserveAspect;
   // On the factory panels the upper Light layer supplies the printed texture.
   const mask = !binding?.noMaskTint && tinted && !sliced && img.type !== 2 && (!isGray || col[0] <= 0.5);
   if (mask) {
-    const size = img.preserveAspect ? "contain" : "100% 100%";
+    const size = keepAspect ? "contain" : "100% 100%";
     style.backgroundColor = rgbaCss([col[0], col[1], col[2], 1]);
     const layer = source + " center / " + size + " no-repeat";
     // Factory strips use low-alpha body art intended for a bright backing.
@@ -168,7 +169,7 @@ function uguiImage(h, img, binding, box) {
     if (img.fillMethod === 1) style.clipPath = img.fillOrigin ? "inset(0 0 " + cut + " 0)" : "inset(" + cut + " 0 0 0)";
   }
   if (mask) return h("div", { className: "ef-ugui-img ef-ugui-tinted", style });
-  style.objectFit = img.preserveAspect ? "contain" : "fill";
+  style.objectFit = keepAspect ? "contain" : "fill";
   return h("img", { src: url, alt: "", decoding: "async", draggable: false, className: "ef-ugui-img", style });
 }
 

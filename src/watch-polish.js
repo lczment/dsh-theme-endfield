@@ -275,6 +275,16 @@ export function buildWatchPolish() {
   color: rgba(235, 237, 240, 0.65);
   flex: none;
 }
+.ef-ugui-session-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  font-size: 13px;
+  color: rgba(235, 237, 240, 0.45);
+  letter-spacing: 0.08em;
+}
 .ef-ugui-banner-tabs {
   position: absolute;
   left: 0;

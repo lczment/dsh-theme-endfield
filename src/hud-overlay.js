@@ -218,12 +218,6 @@ export function makeHudOverlay(React, ReactDOM, controller) {
         h("button", { type: "button", className: "ef-hud-btn ef-watch-key", "data-ef-watch": "", "aria-expanded": open || watchHomeOpen,
           onClick: () => controller.toggleWatchHub(), title: "终末地菜单  Alt + W", "aria-keyshortcuts": "Alt+W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }), "WATCH"),
-        h("button", { type: "button", className: "ef-hud-btn ef-preset-key", title: "切换配色 · 跟随系统 / 深色 / 浅色",
-          onClick: () => controller.updateConfig({ preset: ({ follow: "dark", dark: "light", light: "follow" })[cfg.preset] }) },
-          ({ follow: "AUTO", dark: "DARK", light: "LIGHT" })[cfg.preset]),
-        h("button", { type: "button", className: "ef-hud-btn ef-sound-key", title: cfg.sfxEnabled ? "关闭界面音效" : "开启界面音效",
-          "aria-pressed": cfg.sfxEnabled, onClick: () => controller.updateConfig({ sfxEnabled: !cfg.sfxEnabled }) },
-          h("img", { src: "/endfield-theme/assets/img/login_btn_voice.png", alt: "音效" })),
         h("span", { className: "ef-hud-dot", "data-busy": busy ? "1" : "0", title: busy ? "生成中" : "就绪" }), h(Clock)),
       boot && !reduced && (ReactDOM?.createPortal ? ReactDOM.createPortal(h(Boot, { done }), document.body) : h(Boot, { done })),
       ReactDOM?.createPortal

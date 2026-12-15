@@ -12,6 +12,8 @@ export function matchSettingSection(rows, label) {
   if (ci) return ci;
   const aliases = [
     /终末地|endfield/i,
+    /市场|market/i,
+    /预设|智能体|agent|preset/i,
     /模型|model/i,
     /账号|账户|account/i,
     /通用|general/i,
@@ -120,68 +122,81 @@ function readRecentSessions() {
 function resolveSettingIconUrl(label, idx) {
   const s = (label || "").toLowerCase();
   if (s.includes("终末地") || s.includes("endfield")) {
-    return "/endfield-theme/assets/img/login_btn_setting.png";
+    return "/endfield-theme/assets/watch_sprites/adventurebook_icon.png";
   }
   if (s.includes("账户") || s.includes("账号") || s.includes("余额") || s.includes("account")) {
     return "/endfield-theme/assets/img/icon_settings_account.png";
   }
   if (s.includes("通用") || s.includes("general")) {
-    return "/endfield-theme/assets/img/icon_settings_computer.png";
+    return "/endfield-theme/assets/img/login_btn_setting.png";
   }
-  if (s.includes("模型") || s.includes("model") || s.includes("free")) {
-    return "/endfield-theme/assets/img/icon_settings_video.png";
+  if (s.includes("free")) {
+    return "/endfield-theme/assets/watch_sprites/btn_techtree.png";
   }
-  if (s.includes("插件") || s.includes("市场") || s.includes("token") || s.includes("plugin")) {
-    return "/endfield-theme/assets/img/icon_settings_key.png";
+  if (s.includes("模型") || s.includes("model")) {
+    return "/endfield-theme/assets/watch_sprites/shop_star_icon.png";
+  }
+  if (s.includes("市场") || s.includes("market")) {
+    return "/endfield-theme/assets/watch_sprites/purchase_icon.png";
+  }
+  if (s.includes("插件") || s.includes("plugin")) {
+    return "/endfield-theme/assets/watch_sprites/icon_equipmake.png";
   }
   if (s.includes("预设") || s.includes("智能体") || s.includes("agent") || s.includes("preset")) {
-    return "/endfield-theme/assets/img/icon_settings_gamepad.png";
+    return "/endfield-theme/assets/watch_sprites/charfomation_icon.png";
   }
-  if (s.includes("费用") || s.includes("cost")) {
-    return "/endfield-theme/assets/img/icon_settings_other.png";
+  if (s.includes("费用") || s.includes("用量") || s.includes("cost") || s.includes("usage") || s.includes("billing")) {
+    return "/endfield-theme/assets/watch_sprites/btn_hubdata.png";
   }
-  if (s.includes("桌面") || s.includes("窗口") || s.includes("多开") || s.includes("window") || s.includes("快捷键")) {
+  if (s.includes("token")) {
+    return "/endfield-theme/assets/watch_sprites/power_storage_icon.png";
+  }
+  if (s.includes("窗口") || s.includes("多开") || s.includes("window")) {
+    return "/endfield-theme/assets/img/icon_secmenu_01.png";
+  }
+  if (s.includes("侧边") || s.includes("卡片") || s.includes("sidebar") || s.includes("card")) {
+    return "/endfield-theme/assets/img/icon_secmenu_04.png";
+  }
+  if (s.includes("桌面") || s.includes("desktop") || s.includes("控制") || s.includes("control")) {
     return "/endfield-theme/assets/img/icon_settings_control.png";
   }
-  if (s.includes("bili") || s.includes("声音") || s.includes("音频") || s.includes("audio") || s.includes("语音")) {
-    return "/endfield-theme/assets/img/icon_settings_audio.png";
+  if (s.includes("bili") || s.includes("视频") || s.includes("video")) {
+    return "/endfield-theme/assets/img/icon_settings_video.png";
   }
-  if (s.includes("侧边") || s.includes("卡片") || s.includes("sidebar") || s.includes("终端")) {
-    return "/endfield-theme/assets/img/icon_settings_controller.png";
+  if (s.includes("声音") || s.includes("音频") || s.includes("audio") || s.includes("语音") || s.includes("sound")) {
+    return "/endfield-theme/assets/img/audio_normal.png";
   }
-  if (s.includes("归档") || s.includes("会话") || s.includes("archive") || s.includes("语言")) {
+  if (s.includes("快捷键") || s.includes("shortcut") || s.includes("key")) {
+    return "/endfield-theme/assets/img/icon_settings_key.png";
+  }
+  if (s.includes("归档") || s.includes("会话") || s.includes("archive") || s.includes("session")) {
+    return "/endfield-theme/assets/watch_sprites/storage_icon.png";
+  }
+  if (s.includes("语言") || s.includes("language")) {
     return "/endfield-theme/assets/img/icon_settings_language.png";
   }
   const fallbacks = [
     "/endfield-theme/assets/img/icon_settings_other.png",
-    "/endfield-theme/assets/img/icon_settings_control.png",
-    "/endfield-theme/assets/img/icon_settings_audio.png",
+    "/endfield-theme/assets/img/icon_settings_computer.png",
   ];
   return fallbacks[idx % fallbacks.length];
 }
 
 const RIGHT_TILE_ICONS = [
-  "/endfield-theme/assets/img/mission_icon.png",
-  "/endfield-theme/assets/img/wiki_icon.png",
-  "/endfield-theme/assets/img/backpack_icon.png",
-  "/endfield-theme/assets/img/valuables_icon.png",
-  "/endfield-theme/assets/img/icon_equipmake.png",
-  "/endfield-theme/assets/img/domain_icon.png",
-  "/endfield-theme/assets/img/map_icon.png",
-  "/endfield-theme/assets/img/storage_icon.png",
-  "/endfield-theme/assets/img/sns_icon.png",
+  "/endfield-theme/assets/watch_sprites/mission_icon.png",
+  "/endfield-theme/assets/watch_sprites/domain_icon.png",
+  "/endfield-theme/assets/watch_sprites/backpack_icon.png",
 ];
 
 function resolveWatchTileIcon(label, idx) {
   const s = (label || "").toLowerCase();
-  if (s.includes("插件") || s.includes("plugin")) return "/endfield-theme/assets/img/icon_equipmake.png";
-  if (s.includes("自动") || s.includes("任务") || s.includes("sched")) return "/endfield-theme/assets/img/mission_icon.png";
-  if (s.includes("上下文") || s.includes("洞察") || s.includes("context")) return "/endfield-theme/assets/img/wiki_icon.png";
-  if (s.includes("purge") || s.includes("清理") || s.includes("存储")) return "/endfield-theme/assets/img/storage_icon.png";
-  if (s.includes("mcp") || s.includes("连接")) return "/endfield-theme/assets/img/domain_icon.png";
-  if (s.includes("更多") || s.includes("more")) return "/endfield-theme/assets/img/backpack_icon.png";
-  if (s.includes("音") || s.includes("sfx")) return "/endfield-theme/assets/img/sns_icon.png";
-  if (s.includes("动效") || s.includes("motion")) return "/endfield-theme/assets/img/valuables_icon.png";
+  if (s.includes("插件") || s.includes("plugin")) return "/endfield-theme/assets/watch_sprites/icon_equipmake.png";
+  if (s.includes("自动") || s.includes("任务") || s.includes("sched") || s.includes("auto") || s.includes("cron")) return "/endfield-theme/assets/watch_sprites/ui_main_menu_date_btn.png";
+  if (s.includes("上下文") || s.includes("洞察") || s.includes("context") || s.includes("insight")) return "/endfield-theme/assets/watch_sprites/wiki_icon.png";
+  if (s.includes("purge") || s.includes("清理") || s.includes("删除") || s.includes("clean")) return "/endfield-theme/assets/img/trash2-50.png";
+  if (s.includes("mcp") || s.includes("连接") || s.includes("connect")) return "/endfield-theme/assets/watch_sprites/narrate_icon.png";
+  if (s.includes("更多") || s.includes("more")) return "/endfield-theme/assets/img/icon_settings_other.png";
+  if (s.includes("归档") || s.includes("存储") || s.includes("archive") || s.includes("storage")) return "/endfield-theme/assets/watch_sprites/storage_icon.png";
   return RIGHT_TILE_ICONS[idx % RIGHT_TILE_ICONS.length];
 }
 
@@ -285,8 +300,6 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
     const zh = /[\u3400-\u9fff]/.test(nav.querySelector(".AnXs9G_navTitle")?.textContent || section.label);
     const position = String(section.index + 1).padStart(2, "0");
     const total = String(section.count).padStart(2, "0");
-    const presets = ["follow", "dark", "light"];
-    const cycle = () => controller.updateConfig({ preset: presets[(presets.indexOf(cfg.preset) + 1) % presets.length] });
     const openWatch = returnHome;
     return h(React.Fragment, null,
       ReactDOM.createPortal(h("div", { className: "ef-gs-top-header" },
@@ -297,9 +310,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
             h("div", { className: "ef-gs-loadbar-fill", style: { transform: "scaleX(" + ((section.index + 1) / section.count) + ")" } })),
           h("span", null, total))), header),
       ReactDOM.createPortal(h("div", { className: "ef-gs-sidebar-foot" },
-        h("button", { type: "button", onClick: openWatch, title: zh ? "打开 Watch 菜单" : "Open Watch" }, "WATCH"),
-        h("button", { type: "button", onClick: cycle, title: zh ? "切换界面配色" : "Cycle color scheme" },
-          zh ? "配色 · " + PRESET_LABEL[cfg.preset] : ({ follow: "Auto", dark: "Dark", light: "Light" })[cfg.preset])), nav));
+        h("button", { type: "button", onClick: openWatch, title: zh ? "返回 Watch 菜单" : "Back to Watch" }, "WATCH")), nav));
   }
 
   const SettingsWatch = React.memo(makeWatchHubOverlay(React, controller));
@@ -1026,44 +1037,17 @@ export function makeWatchHubOverlay(React, controller) {
     React.useEffect(() => () => arc?.cancel?.(), [arc]);
 
     const { bindings, forceActivePaths, hidePaths } = React.useMemo(() => {
-      const panelGridItems = [
-        ...panels.map((p, i) => ({
-          label: p.label,
-          icon: resolveWatchTileIcon(p.label, i).split("/").pop(),
-          onClick: () => requestClose(() => runAfterClose(() => {
-            const liveBtn = p.btn?.isConnected
-              ? p.btn
-              : (readSidebarPanels().find((x) => x.label === p.label || x.index === p.index)?.btn || null);
-            if (liveBtn instanceof HTMLElement) liveBtn.click();
-          })),
+      const panelGridItems = panels.map((p, i) => ({
+        label: p.label,
+        icon: "mission_icon.png",
+        spriteUrl: resolveWatchTileIcon(p.label, i),
+        onClick: () => requestClose(() => runAfterClose(() => {
+          const liveBtn = p.btn?.isConnected
+            ? p.btn
+            : (readSidebarPanels().find((x) => x.label === p.label || x.index === p.index)?.btn || null);
+          if (liveBtn instanceof HTMLElement) liveBtn.click();
         })),
-        {
-          label: cfg.sfxEnabled ? "音效·开" : "音效·关",
-          icon: "sns_icon.png",
-          onClick: toggleSfx,
-        },
-        {
-          label: "动效·" + (cfg.motion === "extreme" ? "强" : cfg.motion === "standard" ? "中" : "弱"),
-          icon: "valuables_icon.png",
-          onClick: cycleMotion,
-        },
-        {
-          label: "重播开场",
-          icon: "map_icon.png",
-          onClick: () => {
-            if (cfg.motion === "reduced") {
-              showToast("精简动效模式下已跳过开场动画");
-              return;
-            }
-            requestClose(() => runAfterClose(() => controller.replayBoot()));
-          },
-        },
-        {
-          label: "恢复原生",
-          icon: "storage_icon.png",
-          onClick: () => requestClose(() => controller.updateConfig({ enabled: false })),
-        },
-      ];
+      }));
 
       const settingGridItems = (sections ? sections.map((row) => row.label) : watchSettingLabels).map((lbl, i) => ({
         label: lbl,
@@ -1127,11 +1111,29 @@ export function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/TopLeftBtnNode": { zIndex: 6 },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1": {
           label: cfg.sfxEnabled ? "关闭界面音效" : "打开界面音效",
-          styleOverride: { opacity: cfg.sfxEnabled ? 1 : 0.35 },
+          styleOverride: { opacity: cfg.sfxEnabled ? 1 : 0.65 },
           onClick: toggleSfx,
         },
+        "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1/btn_1Node/btn/Shadow": {
+          spriteUrl: cfg.sfxEnabled ? "/endfield-theme/assets/img/audio_normal.png" : "/endfield-theme/assets/img/audio_mute.png",
+          preserveAspect: true,
+        },
+        "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1/btn_1Node/btn/Icon": {
+          spriteUrl: cfg.sfxEnabled ? "/endfield-theme/assets/img/audio_normal.png" : "/endfield-theme/assets/img/audio_mute.png",
+          preserveAspect: true,
+        },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn3": {
-          label: "切换配色", onClick: cyclePreset,
+          label: "动态效果 · " + (cfg.motion === "extreme" ? "完整" : cfg.motion === "standard" ? "标准" : "精简"),
+          styleOverride: { opacity: cfg.motion === "reduced" ? 0.45 : cfg.motion === "standard" ? 0.78 : 1 },
+          onClick: cycleMotion,
+        },
+        "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn3/btn_3Node/btn/Shadow": {
+          spriteOverride: "gem_enhance_icon.png",
+          preserveAspect: true,
+        },
+        "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn3/btn_3Node/btn/Icon": {
+          spriteOverride: "gem_enhance_icon.png",
+          preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn4": {
           label: "系统设置", onClick: () => openWatchSettings(),
@@ -1143,27 +1145,46 @@ export function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode": {
           label: "新会话", onClick: triggerNewSession,
         },
+        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode/CharInfoBtnShadow/Btn/Icon": {
+          spriteOverride: "sns_icon.png",
+          preserveAspect: true,
+          styleOverride: { transform: "scale(0.68)" },
+        },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode/CharInfoBtnShadow/Btn/Text": {
           textOverride: "新会话",
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode": {
-          label: "系统设置", onClick: () => openWatchSettings(),
+          label: "Agent 预设", onClick: () => openWatchSettings("Agent 预设"),
+        },
+        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode/ActivityBtnShadow/Btn/Icon": {
+          spriteOverride: "charfomation_icon.png",
+          preserveAspect: true,
+          styleOverride: { transform: "scale(0.76)" },
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode/ActivityBtnShadow/Btn/Text": {
-          textOverride: "系统设置",
+          textOverride: "Agent 预设",
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode": {
           label: "切换配色", onClick: cyclePreset,
         },
+        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode/GachaBtnShadow/Btn/Icon01": {
+          spriteUrl: "/endfield-theme/assets/img/icon_settings_video.png",
+          colorOverride: [0.192, 0.192, 0.192, 1],
+          preserveAspect: true,
+          styleOverride: { transform: "scale(0.66)" },
+        },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode/GachaBtnShadow/Btn/Text": {
-          textOverride: "主题·" + (PRESET_LABEL[cfg.preset] || "自动"),
+          textOverride: "配色·" + (PRESET_LABEL[cfg.preset] || "自动"),
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode": {
-          label: rightMode === "panels" ? "设置分区" : "功能面板",
-          onClick: () => selectRightMode(rightMode === "panels" ? "settings" : "panels"),
+          label: "插件市场",
+          onClick: () => openWatchSettings("插件市场"),
+        },
+        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode/Btn/Icon": {
+          preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode/Btn/Text": {
-          textOverride: rightMode === "panels" ? "设置分区" : "功能面板",
+          textOverride: "插件市场",
         },
         "Content/WatchNode/canvas_watch/HudBgShdow/TechtreeNode/TechtreeBtn": {
           label: "终末地主题设置", onClick: () => openWatchSettings("终末地主题"),
@@ -1267,18 +1288,10 @@ export function makeWatchHubOverlay(React, controller) {
                     ),
                   )
                 : [
-                    h("button", {
-                      key: "rs-new",
-                      type: "button",
-                      className: "ef-ugui-session-btn active",
-                      onClick: triggerNewSession,
-                    }, h("span", { className: "ef-ugui-session-title" }, "+ 发起新会话")),
-                    h("button", {
-                      key: "rs-theme",
-                      type: "button",
-                      className: "ef-ugui-session-btn",
-                      onClick: () => openWatchSettings("终末地主题"),
-                    }, h("span", { className: "ef-ugui-session-title" }, "终末地主题设置")),
+                    h("div", {
+                      key: "rs-empty",
+                      className: "ef-ugui-session-empty",
+                    }, "暂无近期会话"),
                   ]),
             ),
             h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle },
@@ -1330,8 +1343,14 @@ export function makeWatchHubOverlay(React, controller) {
       }
       for (const [group, btn] of [["TechtreeNode", "TechtreeBtn"], ["ReportNode", "ReportBtn"]]) {
         const base = "Content/WatchNode/canvas_watch/HudBgShdow/" + group + "/" + btn + "/Icon/";
+        const iconSprite = btn === "TechtreeBtn" ? "adventurebook_icon.png" : "btn_techtree.png";
         b[base + "Light"] = { className: "ef-ugui-factory-light" };
-        b[base + "IconShadow/" + (btn === "TechtreeBtn" ? "Icon " : "Icon")] = { colorOverride: [0.10, 0.10, 0.10, 1] };
+        b[base + "IconShadow"] = { spriteOverride: iconSprite, preserveAspect: true };
+        b[base + "IconShadow/" + (btn === "TechtreeBtn" ? "Icon " : "Icon")] = {
+          spriteOverride: iconSprite,
+          preserveAspect: true,
+          colorOverride: [0.10, 0.10, 0.10, 1],
+        };
       }
 
       const fActive = [];
@@ -1342,6 +1361,7 @@ export function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/Top_RightNode",
         "Content/WatchNode/canvas_watch/HudBgShdow/FacMiniPower",
         "Content/WatchNode/canvas_watch/HudBgShdow/HudBgGlow",
+        "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode/News_Deco",
         "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode/scan_vfx",
         "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode/PageTabList",
         "Content/WatchNode/canvas_watch/MiddleDecoNode/YellowRingNode/Dot_Bottom",
@@ -1371,6 +1391,7 @@ export function makeWatchHubOverlay(React, controller) {
         b[cellPath + "/Btn/Icon"] = {
           spriteOverride: item.icon,
           spriteUrl: item.spriteUrl,
+          preserveAspect: true,
           noMaskTint: true,
           className: "ef-ugui-tile-icon",
         };
