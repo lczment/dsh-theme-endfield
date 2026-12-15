@@ -5119,11 +5119,13 @@ function createPlugin(React, ReactDOM) {
       let pendingSave = null;
       let saving = false;
       let pendingSection = null;
-      let shortcutsSvc = ctx.shortcuts || null;
-      if (!shortcutsSvc && typeof ctx.inject === "function") {
+      let shortcutsSvc = null;
+      if (typeof ctx.inject === "function") {
         ctx.inject(["shortcuts"], (scope) => {
           shortcutsSvc = scope?.shortcuts || null;
-          return () => { shortcutsSvc = null; };
+          if (typeof scope?.effect === "function") {
+            scope.effect(() => () => { shortcutsSvc = null; });
+          }
         });
       }
       const runShortcutCommand = (id, modal = null) => {

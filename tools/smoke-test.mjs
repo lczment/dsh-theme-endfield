@@ -574,7 +574,52 @@ function testUguiRectMath() {
   console.log("UGUI RectTransform math test PASSED");
 }
 
+async function testRealCordisActivation() {
+  const cordisPath = "D:/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai/cordis/lib/index.js";
+  let cordis;
+  try {
+    const { createRequire } = await import("node:module");
+    cordis = createRequire(import.meta.url)(cordisPath);
+  } catch {
+    console.log("Real Cordis activation test SKIPPED (DSH install not found)");
+    return;
+  }
+  const { Context, Service } = cordis;
+  const clientCode = readFileSync(join(root, "client.js"), "utf8");
+  let loaded = null;
+  new Function("window", clientCode)({ __ModuleLoader__: { load(e) { loaded = e; } } });
+  const React = {
+    Fragment: Symbol("Fragment"), createElement: (...a) => ({ a }),
+    useState: (i) => [typeof i === "function" ? i() : i, () => {}], useEffect() {}, useLayoutEffect() {},
+    useRef: (v) => ({ current: v }), memo: (c) => c, useMemo: (f) => f(), useCallback: (f) => f,
+  };
+  const ReactDOM = { createPortal: (n, c) => ({ n, c }) };
+  const makeService = (name, impl) => class extends Service {
+    constructor(ctx) { super(ctx, name, true); Object.assign(this, impl); }
+  };
+  const services = [
+    makeService("theme", { getTheme: () => ({ active: { colorScheme: "dark" } }), overrideTokens: () => () => {} }),
+    makeService("slots", { inject: () => () => {}, register: () => () => {} }),
+    makeService("locale", { register: () => () => {}, bind: () => (k) => k }),
+  ];
+  const shortcuts = makeService("shortcuts", { registry: { commands: new Map() } });
+  for (const withShortcuts of [true, false]) {
+    const ctx = new Context();
+    const errors = [];
+    ctx.on("internal/error", (e) => errors.push(e));
+    for (const s of services) ctx.plugin(s);
+    if (withShortcuts) ctx.plugin(shortcuts);
+    const plugin = loaded.factory((id) => (id === "react" ? React : ReactDOM));
+    const fiber = ctx.plugin(plugin);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(errors.length, 0, "Cordis internal errors: " + errors.map(String).join("; "));
+    assert.equal(fiber.state, 2, `plugin must activate in real Cordis (withShortcuts=${withShortcuts}, state=${fiber.state})`);
+  }
+  console.log("Real Cordis activation test PASSED (with and without shortcuts service)");
+}
+
 const assetUrls = testClient();
 testUguiRectMath();
 testAnimPlayerCleanup();
+await testRealCordisActivation();
 await testHostAndAssets(assetUrls);
