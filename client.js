@@ -1288,7 +1288,10 @@ body[data-ef-scheme=light] .ef-scenery {
   width: 112%; height: 104%; max-width: none;
   object-fit: cover; object-position: 50% 53%;
   opacity: 0;
+  z-index: 0;
+  will-change: opacity, transform;
 }
+.ef-landscape-prev { opacity: 1; }
 .ef-landscape[data-ready] { opacity: 1; }
 body:not([data-ef-motion=reduced]) .ef-landscape { transition: opacity .28s ease-out; }
 .ef-title-art {
@@ -2766,6 +2769,9 @@ function makeWatchHubOverlay(React, controller) {
     const [opAvatar, setOpAvatar] = React.useState("");
     const [avatarFailed, setAvatarFailed] = React.useState(false);
     const stageRef = React.useRef(null);
+    const backdropRef = React.useRef(null);
+    const bgImgRef = React.useRef(null);
+    const backdropAnimsRef = React.useRef([]);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
     const closeTimerRef = React.useRef(null);
@@ -2784,13 +2790,21 @@ function makeWatchHubOverlay(React, controller) {
 
     React.useEffect(() => controller.subscribe(setCfg), []);
 
+    const cancelBackdropAnims = React.useCallback(() => {
+      for (const a of backdropAnimsRef.current) {
+        try { a.cancel(); } catch {}
+      }
+      backdropAnimsRef.current.length = 0;
+    }, []);
+
     const stopPlayback = React.useCallback(() => {
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
       const stop = stopAnimRef.current;
       stopAnimRef.current = null;
       if (stop) stop();
-    }, []);
+      cancelBackdropAnims();
+    }, [cancelBackdropAnims]);
 
     const requestClose = React.useCallback((afterFn) => {
       if (closingRef.current || !mountedRef.current) return;
@@ -2811,6 +2825,26 @@ function makeWatchHubOverlay(React, controller) {
       if (controller.getConfig().motion === "reduced" || !stageRef.current) {
         finishClose();
         return;
+      }
+      if (backdropRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            backdropRef.current.animate(
+              [{ opacity: 1 }, { opacity: 0 }],
+              { duration: 300, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+            ),
+          );
+        } catch {}
+      }
+      if (bgImgRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            bgImgRef.current.animate(
+              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.03) translateZ(0)" }],
+              { duration: 300, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+            ),
+          );
+        } catch {}
       }
       closeTimerRef.current = window.setTimeout(finishClose, 420);
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
@@ -2884,6 +2918,27 @@ function makeWatchHubOverlay(React, controller) {
     useWatchLayout(() => {
       if (!mounted || !open || !scene || !stageRef.current || prefersStill || closingRef.current) return;
       let active = true;
+      cancelBackdropAnims();
+      if (backdropRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            backdropRef.current.animate(
+              [{ opacity: 0 }, { opacity: 1 }],
+              { duration: 280, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+            ),
+          );
+        } catch {}
+      }
+      if (bgImgRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            bgImgRef.current.animate(
+              [{ opacity: 0.2, transform: "scale(1.045) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+              { duration: 440, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+            ),
+          );
+        } catch {}
+      }
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
         baseline: "end",
         onComplete: () => {
@@ -2897,7 +2952,7 @@ function makeWatchHubOverlay(React, controller) {
         active = false;
         if (!closingRef.current) stopPlayback();
       };
-    }, [mounted, open, scene, prefersStill, stopPlayback]);
+    }, [mounted, open, scene, prefersStill, stopPlayback, cancelBackdropAnims]);
 
     useWatchLayout(() => () => {
       closingRef.current = false;
@@ -3251,13 +3306,16 @@ function makeWatchHubOverlay(React, controller) {
         if (e.target === e.currentTarget || e.target.classList.contains("ef-ugui-viewport")) requestClose();
       },
     },
-      h("img", {
-        className: "ef-wpc-bg",
-        src: cfg.customWatchBg || "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
-        alt: "",
-        decoding: "async",
-      }),
-      h("div", { className: "ef-wpc-vignette", "aria-hidden": true }),
+      h("div", { className: "ef-wpc-backdrop-layer", ref: backdropRef, "aria-hidden": true },
+        h("img", {
+          ref: bgImgRef,
+          className: "ef-wpc-bg",
+          src: cfg.customWatchBg || "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
+          alt: "",
+          decoding: "async",
+        }),
+        h("div", { className: "ef-wpc-vignette" }),
+      ),
       scene
       ? h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef })
       : h("div", { className: "ef-ugui-loading", role: "status" },
@@ -3788,6 +3846,8 @@ function makeLanding(React, ReactDOM, controller) {
     const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
     const scene = scenes[index];
     const nextScene = scenes[(index + 1) % scenes.length];
+    const [prevImage, setPrevImage] = React.useState("");
+    const fadeTimerRef = React.useRef(null);
     React.useEffect(() => controller.subscribe(setCfg), []);
     useLayout(() => {
       if (!live) { setPane(null); return; }
@@ -3808,7 +3868,18 @@ function makeLanding(React, ReactDOM, controller) {
       if (!live || !pane || cfg.motion === "reduced" || !scenery.current) return;
       return controller.anim.playClip(scenery.current, "prts_in", { baseline: "end" });
     }, [live, pane, cfg.motion]);
-    React.useEffect(() => () => { pending.current = null; }, [live, index]);
+    useLayout(() => {
+      if (!live || !pane || cfg.motion === "reduced" || !imgRef.current?.animate) return;
+      const anim = imgRef.current.animate(
+        [{ opacity: 0, transform: "scale(1.03) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+        { duration: 360, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+      );
+      return () => anim.cancel();
+    }, [scene.image, live, pane, cfg.motion]);
+    React.useEffect(() => () => {
+      pending.current = null;
+      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
+    }, [live, index]);
 
     // Keep the visible plate until the *requested* replacement has decoded.
     // A rapid double-click cannot enqueue a second multi-megabyte decode.
@@ -3824,23 +3895,22 @@ function makeLanding(React, ReactDOM, controller) {
       }
       if (pending.current !== img) return;
       pending.current = null;
+      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
+      setPrevImage(scene.image);
       select(nextScene.id);
       try { localStorage.setItem("ef-landing-scene", nextScene.id); } catch {}
-      if (cfg.motion !== "reduced" && imgRef.current?.animate) {
-        try {
-          imgRef.current.animate(
-            [{ opacity: 0.35, transform: "scale(1.015)" }, { opacity: 1, transform: "scale(1)" }],
-            { duration: 280, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" },
-          );
-        } catch {}
-      }
+      fadeTimerRef.current = window.setTimeout(() => {
+        fadeTimerRef.current = null;
+        setPrevImage("");
+      }, 380);
     };
 
     if (!live) return null;
     return h(React.Fragment, null,
       pane && ReactDOM.createPortal(
         h("div", { className: "ef-scenery", ref: scenery, "data-scene": scene.id, "aria-hidden": true },
-          h("img", { ref: imgRef, className: "ef-landscape", alt: "", src: scene.image,
+          prevImage && h("img", { className: "ef-landscape ef-landscape-prev", alt: "", src: prevImage, decoding: "async" }),
+          h("img", { key: scene.image, ref: imgRef, className: "ef-landscape", alt: "", src: scene.image,
             decoding: "async", onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1") }),
           h("img", { className: "ef-title-art", "data-ef-node": "Main/PRTSBase/Top", alt: "", src: "/endfield-theme/assets/img/login_logo01.png" })
         ), pane),
@@ -4249,7 +4319,10 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
 .AnXs9G_panel[data-ef-watch-home] {
-  background: #11151a !important;
+  background: transparent !important;
+}
+.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]) > .AnXs9G_mask {
+  background: transparent !important;
 }
 .AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;
@@ -4280,11 +4353,18 @@ body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-ugui-hint {
 function buildWatchPolish() {
   return `
 .ef-wpc-overlay {
-  background-color: #0b1015;
+  background-color: transparent;
   isolation: isolate;
   outline: none;
   contain: layout paint;
   color-scheme: dark;
+}
+.ef-wpc-backdrop-layer {
+  position: absolute;
+  inset: 0;
+  background-color: #0b1015;
+  pointer-events: none;
+  will-change: opacity;
 }
 .ef-wpc-bg, .ef-wpc-vignette {
   position: absolute;
@@ -4297,6 +4377,7 @@ function buildWatchPolish() {
   object-fit: cover;
   object-position: center;
   transform: translateZ(0);
+  will-change: transform, opacity;
 }
 .ef-wpc-vignette {
   background: radial-gradient(ellipse at 50% 46%, rgba(7,11,14,.12) 8%, rgba(7,11,14,.37) 63%, rgba(6,8,10,.66) 100%);

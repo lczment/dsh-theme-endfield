@@ -2,11 +2,18 @@
 export function buildWatchPolish() {
   return `
 .ef-wpc-overlay {
-  background-color: #0b1015;
+  background-color: transparent;
   isolation: isolate;
   outline: none;
   contain: layout paint;
   color-scheme: dark;
+}
+.ef-wpc-backdrop-layer {
+  position: absolute;
+  inset: 0;
+  background-color: #0b1015;
+  pointer-events: none;
+  will-change: opacity;
 }
 .ef-wpc-bg, .ef-wpc-vignette {
   position: absolute;
@@ -19,6 +26,7 @@ export function buildWatchPolish() {
   object-fit: cover;
   object-position: center;
   transform: translateZ(0);
+  will-change: transform, opacity;
 }
 .ef-wpc-vignette {
   background: radial-gradient(ellipse at 50% 46%, rgba(7,11,14,.12) 8%, rgba(7,11,14,.37) 63%, rgba(6,8,10,.66) 100%);

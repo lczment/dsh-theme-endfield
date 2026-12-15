@@ -307,7 +307,10 @@ body[data-ef-scheme=light] .ef-scenery {
   width: 112%; height: 104%; max-width: none;
   object-fit: cover; object-position: 50% 53%;
   opacity: 0;
+  z-index: 0;
+  will-change: opacity, transform;
 }
+.ef-landscape-prev { opacity: 1; }
 .ef-landscape[data-ready] { opacity: 1; }
 body:not([data-ef-motion=reduced]) .ef-landscape { transition: opacity .28s ease-out; }
 .ef-title-art {

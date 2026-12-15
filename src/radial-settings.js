@@ -547,6 +547,9 @@ export function makeWatchHubOverlay(React, controller) {
     const [opAvatar, setOpAvatar] = React.useState("");
     const [avatarFailed, setAvatarFailed] = React.useState(false);
     const stageRef = React.useRef(null);
+    const backdropRef = React.useRef(null);
+    const bgImgRef = React.useRef(null);
+    const backdropAnimsRef = React.useRef([]);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
     const closeTimerRef = React.useRef(null);
@@ -565,13 +568,21 @@ export function makeWatchHubOverlay(React, controller) {
 
     React.useEffect(() => controller.subscribe(setCfg), []);
 
+    const cancelBackdropAnims = React.useCallback(() => {
+      for (const a of backdropAnimsRef.current) {
+        try { a.cancel(); } catch {}
+      }
+      backdropAnimsRef.current.length = 0;
+    }, []);
+
     const stopPlayback = React.useCallback(() => {
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
       const stop = stopAnimRef.current;
       stopAnimRef.current = null;
       if (stop) stop();
-    }, []);
+      cancelBackdropAnims();
+    }, [cancelBackdropAnims]);
 
     const requestClose = React.useCallback((afterFn) => {
       if (closingRef.current || !mountedRef.current) return;
@@ -592,6 +603,26 @@ export function makeWatchHubOverlay(React, controller) {
       if (controller.getConfig().motion === "reduced" || !stageRef.current) {
         finishClose();
         return;
+      }
+      if (backdropRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            backdropRef.current.animate(
+              [{ opacity: 1 }, { opacity: 0 }],
+              { duration: 300, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+            ),
+          );
+        } catch {}
+      }
+      if (bgImgRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            bgImgRef.current.animate(
+              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.03) translateZ(0)" }],
+              { duration: 300, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+            ),
+          );
+        } catch {}
       }
       closeTimerRef.current = window.setTimeout(finishClose, 420);
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
@@ -665,6 +696,27 @@ export function makeWatchHubOverlay(React, controller) {
     useWatchLayout(() => {
       if (!mounted || !open || !scene || !stageRef.current || prefersStill || closingRef.current) return;
       let active = true;
+      cancelBackdropAnims();
+      if (backdropRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            backdropRef.current.animate(
+              [{ opacity: 0 }, { opacity: 1 }],
+              { duration: 280, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+            ),
+          );
+        } catch {}
+      }
+      if (bgImgRef.current?.animate) {
+        try {
+          backdropAnimsRef.current.push(
+            bgImgRef.current.animate(
+              [{ opacity: 0.2, transform: "scale(1.045) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+              { duration: 440, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+            ),
+          );
+        } catch {}
+      }
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
         baseline: "end",
         onComplete: () => {
@@ -678,7 +730,7 @@ export function makeWatchHubOverlay(React, controller) {
         active = false;
         if (!closingRef.current) stopPlayback();
       };
-    }, [mounted, open, scene, prefersStill, stopPlayback]);
+    }, [mounted, open, scene, prefersStill, stopPlayback, cancelBackdropAnims]);
 
     useWatchLayout(() => () => {
       closingRef.current = false;
@@ -1032,13 +1084,16 @@ export function makeWatchHubOverlay(React, controller) {
         if (e.target === e.currentTarget || e.target.classList.contains("ef-ugui-viewport")) requestClose();
       },
     },
-      h("img", {
-        className: "ef-wpc-bg",
-        src: cfg.customWatchBg || "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
-        alt: "",
-        decoding: "async",
-      }),
-      h("div", { className: "ef-wpc-vignette", "aria-hidden": true }),
+      h("div", { className: "ef-wpc-backdrop-layer", ref: backdropRef, "aria-hidden": true },
+        h("img", {
+          ref: bgImgRef,
+          className: "ef-wpc-bg",
+          src: cfg.customWatchBg || "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
+          alt: "",
+          decoding: "async",
+        }),
+        h("div", { className: "ef-wpc-vignette" }),
+      ),
       scene
       ? h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef })
       : h("div", { className: "ef-ugui-loading", role: "status" },
