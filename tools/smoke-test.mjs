@@ -1,0 +1,487 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { apply as applyHost, DEFAULT_CONFIG, resolveSafeAssetPath } from "../index.js";
+import {
+  EndfieldAnimPlayer,
+  compileClipKeyframes,
+  quatToDegZ,
+  unwrapAngleSequence,
+} from "../src/anim-player.js";
+import { computeUnityRect } from "../src/ugui-renderer.js";
+
+const __dirname = resolve(fileURLToPath(import.meta.url), "..");
+const root = resolve(__dirname, "..");
+
+// Exact route matcher copied from @deepseek-ai/dsh-host-webserver/lib/index.js
+function matchDshWebRoute(exactMap, prefixMap, pathname) {
+  const exact = exactMap.get(pathname);
+  if (exact !== undefined) return exact;
+  let best;
+  for (const [prefix, route] of prefixMap) {
+    if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) continue;
+    if (best === undefined || prefix.length > best.path.length) best = route;
+  }
+  return best;
+}
+
+async function testHostAndAssets(assetUrls) {
+  const tempHome = mkdtempSync(join("D:\\antigravity workspace\\.endfield-tools\\tmp", "ef-host-"));
+  const prevHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = tempHome;
+
+  const exactMap = new Map();
+  const prefixMap = new Map();
+  const fakeCtx = {
+    webServer: {
+      register(spec) {
+        const table = spec.kind === "exact" ? exactMap : prefixMap;
+        table.set(spec.path, spec);
+        return () => table.delete(spec.path);
+      },
+    },
+    effect(fn) {
+      fn();
+    },
+  };
+
+  try {
+    applyHost(fakeCtx);
+    assert.equal(exactMap.size, 2, "expected 2 exact routes (/config, /health)");
+    assert.equal(prefixMap.size, 1, "expected 1 prefix route (/endfield-theme/assets)");
+    assert.ok(prefixMap.has("/endfield-theme/assets"), "prefix route MUST NOT have trailing slash");
+
+    const callUrl = (method, rawUrl, bodyStr) =>
+      new Promise((resolveRes) => {
+        const pathname = new URL(rawUrl, "http://127.0.0.1").pathname;
+        const route = matchDshWebRoute(exactMap, prefixMap, pathname);
+        if (!route) {
+          resolveRes({ statusCode: 404, headers: {}, body: null });
+          return;
+        }
+        let statusCode = 0;
+        let headers = {};
+        const req = {
+          method,
+          url: rawUrl,
+          async *[Symbol.asyncIterator]() {
+            if (bodyStr !== undefined) yield Buffer.from(bodyStr, "utf8");
+          },
+        };
+        const res = {
+          writeHead(st, hdr) {
+            statusCode = st;
+            headers = hdr;
+          },
+          end(data) {
+            resolveRes({ statusCode, headers, body: data });
+          },
+        };
+        route.handler(req, res);
+      });
+
+    // 1. Health endpoint
+    const h1 = await callUrl("GET", "/endfield-theme/health");
+    assert.equal(h1.statusCode, 200);
+    assert.equal(JSON.parse(h1.body).ok, true);
+
+    // 2. Config GET/POST
+    const g1 = await callUrl("GET", "/endfield-theme/config");
+    assert.equal(g1.statusCode, 200);
+    assert.equal(JSON.parse(g1.body).config.radialSettings, DEFAULT_CONFIG.radialSettings);
+
+    const p1 = await callUrl("POST", "/endfield-theme/config", JSON.stringify({ preset: "light", radialSettings: false }));
+    assert.equal(p1.statusCode, 200);
+    assert.equal(JSON.parse(p1.body).config.preset, "light");
+    assert.equal(JSON.parse(p1.body).config.radialSettings, false);
+
+    // 3. Verify EVERY asset URL referenced in client.js resolves on disk AND returns 200 via exact dsh-host-webserver matcher
+    for (const url of assetUrls) {
+      const diskPath = resolveSafeAssetPath(new URL(url, "http://127.0.0.1").pathname);
+      assert.ok(diskPath, `resolveSafeAssetPath failed for ${url}`);
+      const st = statSync(diskPath);
+      assert.ok(st.isFile() && st.size > 0, `asset missing or empty: ${diskPath}`);
+      const res = await callUrl("GET", url);
+      assert.equal(res.statusCode, 200, `HTTP ${res.statusCode} for ${url}`);
+    }
+
+    // 3b. Verify watch-panel-pc.json and EVERY sprite referenced inside it return 200 OK
+    const sceneRes = await callUrl("GET", "/endfield-theme/assets/prefabs/watch-panel-pc.json");
+    assert.equal(sceneRes.statusCode, 200, "watch-panel-pc.json must return 200");
+    const sceneJson = JSON.parse(sceneRes.body.toString("utf8"));
+    assert.deepEqual(sceneJson.designSize, [1920, 1080]);
+    assert.ok(sceneJson.stats.resolvedSpriteRefs > 0, "expected resolvedSpriteRefs > 0");
+    assert.equal(
+      sceneJson.stats.resolvedSpriteRefs,
+      sceneJson.stats.totalSpriteRefs,
+      "all WatchPanel_PC sprite refs must be resolved",
+    );
+    const sceneSprites = new Set();
+    const collectSprites = (n) => {
+      if (!n) return;
+      if (n.image?.sprite) sceneSprites.add(n.image.sprite);
+      if (n.children) for (const c of n.children) collectSprites(c);
+    };
+    collectSprites(sceneJson.root);
+    for (const sp of sceneSprites) {
+      const spUrl = `/endfield-theme/assets/watch_sprites/${encodeURIComponent(sp)}`;
+      const r = await callUrl("GET", spUrl);
+      assert.equal(r.statusCode, 200, `WatchPanel_PC sprite ${sp} returned HTTP ${r.statusCode}`);
+      assert.ok(r.body && r.body.length > 0, `WatchPanel_PC sprite ${sp} is empty`);
+    }
+
+    // 3c. Verify rendered 1920x1080 bounding boxes of all critical WatchPanel_PC nodes
+    const bboxMap = new Map();
+    const walkBbox = (n, px, py, pw, ph, parentHasRect, isRoot) => {
+      if (!n || n.active === false) return;
+      const box = isRoot
+        ? { left: 0, top: 0, width: 1920, height: 1080, transform: "" }
+        : computeUnityRect(n.rect, pw, ph, { isWorldChild: !parentHasRect && !!n.rect });
+      const absX = px + box.left;
+      const absY = py + box.top;
+      bboxMap.set(n.name, { absX, absY, width: box.width, height: box.height, transform: box.transform });
+      const nextW = isRoot ? 1920 : (n.rect ? box.width : pw);
+      const nextH = isRoot ? 1080 : (n.rect ? box.height : ph);
+      const nextHasRect = isRoot || !!n.rect;
+      for (const c of n.children || []) walkBbox(c, absX, absY, nextW, nextH, nextHasRect, false);
+    };
+    walkBbox(sceneJson.root, 0, 0, 1920, 1080, false, true);
+    for (const reqName of [
+      "MainRing", "OutRing", "CharInfoBtnShadow", "ActivityBtnShadow", "GachaBtnShadow",
+      "PurchaseBtnNode", "BannerNode", "Group1", "Group2", "Group3", "Group4",
+      "TechtreeBtn", "ReportBtn", "CloseButtonNode", "RegionRoot",
+    ]) {
+      const b = bboxMap.get(reqName);
+      assert.ok(b, `missing bounding box for ${reqName}`);
+      assert.ok(b.width > 0 && b.height > 0, `${reqName} has non-positive size ${b.width}x${b.height}`);
+      assert.ok(!b.transform.includes("scale(0, 0)"), `${reqName} has zero scale`);
+      assert.ok(b.absX + b.width > 0 && b.absX < 1920, `${reqName} horizontally off-screen: ${b.absX}`);
+      assert.ok(b.absY + b.height > 0 && b.absY < 1080, `${reqName} vertically off-screen: ${b.absY}`);
+    }
+
+    // 4. Verify untruncated Watch/Setting clips & matching node tracks exist in endfield-clips.json
+    const clipRes = await callUrl("GET", "/endfield-theme/assets/anims/endfield-clips.json");
+    assert.equal(clipRes.statusCode, 200);
+    const clips = JSON.parse(clipRes.body.toString("utf8"));
+    assert.ok(
+      clips.commondecoline_in &&
+        clips.watch_in01 &&
+        clips.watch_loop &&
+        clips.watch_out &&
+        clips.gamesetting_in &&
+        clips.gamesetting_change,
+      "missing required AnimationClips (including watch_in01, watch_loop, watch_out)",
+    );
+    assert.equal(clips.watch_loop.loopTime, true, "watch_loop must have loopTime === true");
+    for (const tr of clips.watch_loop.tracks) {
+      assert.ok(bboxMap.has(tr.path.split("/").pop()), `watch_loop path ${tr.path} missing from WatchPanel_PC`);
+    }
+    const gsInPaths = new Set(clips.gamesetting_in.tracks.map((t) => t.path));
+    assert.ok(gsInPaths.has("Main/TopNode") && gsInPaths.has("Main/TabsPC"), "gamesetting_in missing Main/TopNode or Main/TabsPC");
+    assert.ok(clips.gamesetting_change.tracks.some((t) => t.path === "Main/ContentNode/SettingListNode"), "gamesetting_change missing SettingListNode");
+
+    // 4b. Verify watch_in01, watch_loop, watch_out compile to valid WAAPI keyframe timelines
+    const inCompiled = compileClipKeyframes(clips.watch_in01, { baseline: "end" });
+    const hingeIn = inCompiled.get("Content/WatchNode");
+    assert.ok(hingeIn && Math.abs(hingeIn[0].rotX - 35) < .05, "Watch should enter at the original 35 degree angle");
+    assert.ok(Math.abs(hingeIn.at(-1).rotX) < .05, "Watch should rest flat");
+    assert.equal(clips.prts_in.tracks.some((t) => t.path === "Main/PRTSBase/Top"), true);
+    const landing = compileClipKeyframes(clips.prtsdocument_in, { baseline: "end" });
+    for (const side of ["Left", "Right"]) {
+      const panel = landing.get("Main/GameObject/" + side);
+      assert.ok(panel && panel[0].opacity === 0 && panel.at(-1).opacity === 1);
+      assert.equal(panel.at(-1).dx, 0, "landing panel must settle at native position");
+    }
+    const blueIn = inCompiled.get("Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode");
+    assert.ok(blueIn && blueIn.length >= 10, "BlueRingNode must have compiled watch_in01 keyframes");
+    assert.ok(Math.abs(blueIn[0].rotZ - 80) < 1.0, `BlueRingNode watch_in01 must start near 80deg, got ${blueIn[0].rotZ}`);
+    assert.ok(Math.abs(blueIn[blueIn.length - 1].rotZ) < 0.1, "BlueRingNode watch_in01 must land at 0deg");
+
+    const midRingIn = inCompiled.get("Content/WatchNode/canvas_watch/MiddleDecoNode/MiddleRing01");
+    assert.ok(midRingIn && midRingIn.length >= 10, "MiddleRing01 must have compiled watch_in01 keyframes");
+    assert.ok(
+      Math.abs(midRingIn[midRingIn.length - 1].rotZ - midRingIn[0].rotZ) < 20,
+      `MiddleRing01 must unwrap smoothly (+175 -> +180), got ${midRingIn[0].rotZ} -> ${midRingIn[midRingIn.length - 1].rotZ}`,
+    );
+
+    const loopCompiled = compileClipKeyframes(clips.watch_loop, { baseline: "start" });
+    const blueLoop = loopCompiled.get("Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode");
+    const logoLoop = loopCompiled.get("Content/WatchNode/EndfieldLogo");
+    assert.ok(blueLoop && blueLoop.some((f) => Math.abs(f.rotZ) > 10), "watch_loop BlueRingNode must rotate");
+    assert.ok(logoLoop && logoLoop.some((f) => Math.abs(f.rotZ) > 45), "watch_loop EndfieldLogo must rotate");
+
+    const outCompiled = compileClipKeyframes(clips.watch_out, { baseline: "start" });
+    assert.ok(Math.abs(outCompiled.get("Content/WatchNode").at(-1).rotX - 50) < .05);
+    await testWatchNativePlayback(clips);
+    const decoOut = outCompiled.get("Content/WatchNode/canvas_watch/MiddleDecoNode/DecoOut");
+    assert.ok(decoOut && decoOut[0].opacity > 0.9 && decoOut[decoOut.length - 1].opacity < 0.05, "watch_out DecoOut must fade out to 0");
+
+    // 5. Path traversal protection & 404 on missing asset
+    assert.equal(resolveSafeAssetPath("/endfield-theme/assets/../../etc/passwd"), null);
+    assert.equal(resolveSafeAssetPath("/endfield-theme/assets/%2e%2e/etc/passwd"), null);
+    const miss = await callUrl("GET", "/endfield-theme/assets/nonexistent.png");
+    assert.equal(miss.statusCode, 404);
+
+    console.log(`Host & Asset Integrity test PASSED (${assetUrls.length} referenced assets verified 200 OK)`);
+  } finally {
+    process.env.DSH_HOME = prevHome;
+    rmSync(tempHome, { recursive: true, force: true });
+  }
+}
+
+async function testWatchNativePlayback(clips) {
+  const player = new EndfieldAnimPlayer();
+  player.clips = clips;
+  const effects = [];
+  let scans = 0;
+  const logo = {
+    getAttribute: (k) => ({ "data-ef-node": "Content/WatchNode/EndfieldLogo",
+      "data-ef-base-sx": "0.55", "data-ef-base-sy": "0.55" })[k] ?? null,
+    animate(frames, timing) {
+      const a = { frames, timing, cancelled: false, cancel() { this.cancelled = true; } };
+      effects.push(a);
+      return a;
+    },
+  };
+  const stage = { querySelectorAll(selector) {
+    scans++;
+    assert.equal(selector, "[data-ef-node]");
+    return [logo];
+  } };
+  const stopFirst = player.playClip(stage, "watch_loop", { loop: true });
+  await Promise.resolve();
+  assert.equal(scans, 1, "one scene lookup per native loop");
+  assert.equal(effects.length, 1);
+  assert.equal(effects[0].timing.iterations, Infinity);
+  assert.ok(effects[0].frames.every((k) => k.transform.includes("scale(0.5500, 0.5500)")));
+  const stopSecond = player.playClip(stage, "watch_loop", { loop: true });
+  await Promise.resolve();
+  assert.equal(effects[0].cancelled, true, "restarting the same loop retires its old effect");
+  assert.equal(effects[1].frames, effects[0].frames, "replay should reuse the prepared compositor keys");
+  stopFirst();
+  player.setMotionMode("reduced");
+  assert.equal(effects[1].cancelled, true);
+  stopSecond();
+  assert.equal(player.activeRuns.size, 0);
+  player.disposeAll();
+  console.log("Watch native playback, 3D transitions, cancellation and PRTS landing checks PASSED");
+}
+
+function testClient() {
+  const clientCode = readFileSync(join(root, "client.js"), "utf8");
+  let loaded = null;
+  const fakeWindow = {
+    __ModuleLoader__: {
+      load(entry) {
+        loaded = entry;
+      },
+    },
+  };
+  const fakeReact = {
+    Fragment: Symbol("Fragment"),
+    createElement: (...args) => ({ args }),
+    useState: (init) => [typeof init === "function" ? init() : init, () => {}],
+    useEffect: () => {},
+    useRef: (v) => ({ current: v }),
+    memo: (c) => c,
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+  };
+  const fakeReactDOM = {
+    createPortal: (node, container) => ({ node, container }),
+  };
+
+  const fn = new Function("window", clientCode);
+  fn(fakeWindow);
+  assert.ok(loaded && typeof loaded.factory === "function", "client.js did not register module");
+
+  const plugin = loaded.factory((id) => {
+    if (id === "react") return fakeReact;
+    if (id === "react-dom") return fakeReactDOM;
+    throw new Error(`unexpected require(${id})`);
+  });
+  assert.deepEqual(plugin.inject, ["theme", "slots", "locale"]);
+
+  const registeredSlots = [];
+  let overriddenTokens = null;
+  const fakeCtx = {
+    theme: {
+      getTheme: () => ({ active: { colorScheme: "dark" } }),
+      overrideTokens: (_src, tokens) => {
+        overriddenTokens = tokens;
+        return () => {};
+      },
+    },
+    slots: {
+      inject: (_slot, regFn) => regFn(),
+      register: (opts, comp) => {
+        registeredSlots.push({ opts, comp });
+        return () => {};
+      },
+    },
+    locale: {
+      register: () => () => {},
+      bind: () => (k) => k,
+    },
+    effect: (fn2) => {
+      const cleanup = fn2();
+      return typeof cleanup === "function" ? cleanup : () => {};
+    },
+    on: () => () => {},
+  };
+
+  plugin.apply(fakeCtx);
+  assert.ok(overriddenTokens, "tokens should be overridden");
+  for (const [k, v] of Object.entries(overriddenTokens)) {
+    assert.ok(v && typeof v.light === "string" && typeof v.dark === "string", `token ${k} must be {light, dark}`);
+  }
+
+  const slotNames = registeredSlots.map((s) => `${s.opts.name}:${s.opts.priority ?? 0}`);
+  assert.ok(slotNames.includes("conversation.hero.brand.mark:-10"), "missing native landing slot");
+  assert.ok(slotNames.includes("sidebar.brand.mark:-10"), "missing shadowed sidebar.brand.mark");
+  assert.ok(slotNames.includes("sidebar.brand.name:-10"), "missing shadowed sidebar.brand.name");
+  assert.ok(slotNames.includes("shell.overlay:0"), "missing shell.overlay");
+  assert.ok(slotNames.includes("settings.section:0"), "missing settings.section");
+  assert.ok(slotNames.includes("sidebar.footer.action:0"), "missing sidebar.footer.action");
+
+  // Extract all /endfield-theme/assets/... file URLs referenced in client.js
+  const matches = clientCode.match(/\/endfield-theme\/assets\/[A-Za-z0-9_./%-]+/g) || [];
+  const uniqueUrls = [...new Set(matches)].filter((u) => !u.endsWith("/"));
+  assert.ok(uniqueUrls.length >= 18, `expected >= 18 asset URLs in client.js, got ${uniqueUrls.length}`);
+
+  // Z-index & zero-overlap invariants (v4.0)
+  const clusterMatch = clientCode.match(/\.ef-hud-titlebar-cluster\s*\{[^}]*\}/);
+  assert.ok(clusterMatch, "missing .ef-hud-titlebar-cluster");
+  const zMatch = clusterMatch[0].match(/z-index:\s*(\d+)/);
+  assert.ok(zMatch && Number(zMatch[1]) < 25, "ef-hud-titlebar-cluster z-index must be < 25");
+  assert.ok(clusterMatch[0].includes("right: 152px"), "ef-hud-titlebar-cluster must be right-docked at 152px");
+  assert.ok(!clusterMatch[0].includes("left: 0"), "ef-hud-titlebar-cluster must NEVER touch left: 0");
+
+  assert.ok(
+    clientCode.includes("clip-path: none !important") && clientCode.includes("backdrop-filter: none !important"),
+    "popup menus must disable clip-path and backdrop-filter to prevent checkerboard glitch",
+  );
+  assert.ok(
+    clientCode.includes('.AnXs9G_overlay[data-ef-radial-open="1"]') &&
+      clientCode.includes(".ef-wpc-overlay") &&
+      clientCode.includes("top: var(--dsh-windows-titlebar-height"),
+    "settings overlay and WatchPanel_PC overlay must start below Windows titlebar",
+  );
+  for (const cls of [".ef-ugui-viewport", ".ef-ugui-canvas", ".ef-ugui-center-map", ".ef-ugui-operator-card", ".ef-ugui-banner-card"]) {
+    assert.ok(clientCode.includes(cls), `missing UGUI WatchPanel_PC element ${cls}`);
+  }
+  assert.ok(clientCode.includes("/endfield-theme/assets/prefabs/watch-panel-pc.json"), "missing watch-panel-pc.json fetch");
+  assert.ok(clientCode.includes("ef-open-section"), "missing ef-open-section Watch -> Settings bridge");
+  assert.ok(clientCode.includes('openWatchSettings("终末地主题")') && clientCode.includes('openWatchSettings("模型")'), "missing bottom blade shortcuts");
+
+  // Performance invariants: zero CPU pixel tinting & zero full-screen 18px blur
+  assert.ok(!clientCode.includes("Logo_18_big.png"), "rating badge must not be used as the boot logo");
+  for (const file of ["login_logo01.png", "login_endfield_logo.png", "bg_loading_dijiang_1.png",
+                      "bg_loading_map01_lv001_1.png", "bg_loading_map02_lv005_1.png"]) {
+    assert.ok(uniqueUrls.some((url) => url.endsWith("/" + file)), "missing landing asset " + file);
+  }
+  assert.ok(!clientCode.includes("ef-hud-canvas") && !clientCode.includes("clearRect("), "avoid fullscreen pointer redraws");
+  assert.ok(!clientCode.includes("getImageData"), "must not use CPU getImageData tinting");
+  assert.ok(!clientCode.includes("toDataURL"), "must not use CPU toDataURL encoding");
+  assert.ok(!clientCode.includes("backdrop-filter: blur(18px)"), "must not use heavy full-screen 18px blur");
+
+  console.log("Client smoke & layout-invariant test PASSED (slots:", slotNames.join(", "), ")");
+  return uniqueUrls;
+}
+
+function testAnimPlayerCleanup() {
+  // Quaternion & angle unwrapping accuracy
+  assert.ok(Math.abs(quatToDegZ(0, 0, 0, 1) - 0) < 1e-4, "identity quat must be 0deg");
+  assert.ok(Math.abs(quatToDegZ(0, 0, Math.SQRT1_2, Math.SQRT1_2) - 90) < 1e-3, "+90deg quat check");
+  assert.ok(Math.abs(quatToDegZ(0, 0, -Math.SQRT1_2, Math.SQRT1_2) + 90) < 1e-3, "-90deg quat check");
+  const unwrapped = unwrapAngleSequence([175, -180, -175]);
+  assert.deepEqual(unwrapped, [175, 180, 185], "angle unwrapping must avoid -355deg wraparound flip");
+
+  const player = new EndfieldAnimPlayer();
+  const mockNode = {
+    style: { transform: "", opacity: "", visibility: "" },
+    getAttribute: () => null,
+  };
+  const mockRoot = {
+    querySelectorAll: (sel) => (sel.includes("Main\\/TopNode") || sel.includes("TopNode") ? [mockNode] : []),
+  };
+  const origCss = globalThis.CSS;
+  globalThis.CSS = { escape: (s) => s.replace(/[^a-zA-Z0-9_-]/g, "\\$&") };
+  try {
+    const clip = {
+      duration: 0.1,
+      loopTime: false,
+      tracks: [
+        {
+          path: "Main/TopNode",
+          property: "m_AnchoredPosition.y",
+          keyframes: [
+            { t: 0, v: 80, inSlope: 0, outSlope: 0 },
+            { t: 0.1, v: 0, inSlope: 0, outSlope: 0 },
+          ],
+        },
+      ],
+    };
+    player.applyTracksAtTime(mockRoot, clip, 0, { baseline: "end" });
+    assert.ok(mockNode.style.transform.includes("-80.00px"), "at t=0 should offset from resting baseline");
+    player.applyTracksAtTime(mockRoot, clip, 0.1, { baseline: "end" });
+    assert.ok(mockNode.style.transform.includes("0.00px"), "at t=dur should reach 0px resting baseline");
+    player.clearTrackStyles(mockRoot, clip);
+    assert.equal(mockNode.style.transform, "", "clearTrackStyles must reset inline transform");
+
+    // Preloaded clips must attach WAAPI animations synchronously (zero 1-frame flash)
+    let syncCalled = 0;
+    const waapiTarget = {
+      isConnected: true,
+      style: { transform: "", opacity: "", visibility: "" },
+      getAttribute: () => null,
+      animate: () => {
+        syncCalled++;
+        return { onfinish: null, cancel: () => {} };
+      },
+    };
+    const waapiRoot = {
+      isConnected: true,
+      querySelectorAll: (sel) => (sel.includes("TopNode") ? [waapiTarget] : []),
+    };
+    player.clips = { sync_test: clip };
+    const stopSync = player.playClip(waapiRoot, "sync_test", { baseline: "end" });
+    assert.equal(syncCalled, 1, "playClip with preloaded clips must call el.animate synchronously");
+    stopSync();
+
+    console.log("EndfieldAnimPlayer quaternion, unwrap, baseline, sync WAAPI & cleanup test PASSED");
+  } finally {
+    globalThis.CSS = origCss;
+  }
+}
+
+function testUguiRectMath() {
+  // Center-anchored 200x100 at (+50, +100) inside 1920x1080
+  const c = computeUnityRect(
+    { anchoredPos: [50, 100], sizeDelta: [200, 100], anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], pivot: [0.5, 0.5], scale: [1, 1] },
+    1920,
+    1080,
+  );
+  assert.equal(c.left, 910);
+  assert.equal(c.top, 390);
+  assert.equal(c.width, 200);
+  assert.equal(c.height, 100);
+
+  // Full-stretch with 0 offsets
+  const s = computeUnityRect(
+    { anchoredPos: [0, 0], sizeDelta: [0, 0], anchorMin: [0, 0], anchorMax: [1, 1], pivot: [0.5, 0.5], scale: [1, 1] },
+    1920,
+    1080,
+  );
+  assert.equal(s.left, 0);
+  assert.equal(s.top, 0);
+  assert.equal(s.width, 1920);
+  assert.equal(s.height, 1080);
+  console.log("UGUI RectTransform math test PASSED");
+}
+
+const assetUrls = testClient();
+testUguiRectMath();
+testAnimPlayerCleanup();
+await testHostAndAssets(assetUrls);

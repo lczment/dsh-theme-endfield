@@ -1,0 +1,192 @@
+// WatchPanel_PC material, focus and typography overrides.
+export function buildWatchPolish() {
+  return `
+.ef-wpc-overlay {
+  background-color: #0b1015;
+  background-image:
+    radial-gradient(ellipse at 50% 46%, rgba(7,11,14,.12) 8%, rgba(7,11,14,.37) 63%, rgba(6,8,10,.66) 100%),
+    url('/endfield-theme/assets/img/bg_loading_dijiang_1.png');
+  background-position: center;
+  background-size: cover;
+  isolation: isolate;
+  outline: none;
+  contain: layout paint;
+  color-scheme: dark;
+}
+.ef-ugui-canvas { will-change: auto; }
+.ef-ugui-loading { gap: 15px; font-family: 'EF-HarmonyOS', sans-serif; }
+.ef-ugui-loading button {
+  color: #131313; background: #f5de27; border: 0; padding: 7px 13px; cursor: pointer;
+}
+.ef-ugui-clickable, .ef-ugui-clickable:hover {
+  transition: none;
+  filter: none;
+}
+.ef-ugui-clickable:not(.ef-ugui-backdrop):is(:hover, :focus-visible) { z-index: 5; }
+.ef-ugui-clickable:focus-visible {
+  outline: 3px solid #ffed22;
+  outline-offset: 2px;
+}
+.ef-ugui-clickable.ef-ugui-backdrop { cursor: default; }
+.ef-ugui-hint {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.ef-ugui-clickable:is(:hover, :focus-visible) .ef-ugui-hint {
+  visibility: visible;
+  opacity: 1;
+}
+.ef-ugui-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245,225,39,.62) transparent;
+}
+.ef-ugui-scroll .ef-ugui-tile { scroll-margin-block: 23px; }
+.ef-ugui-text > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ef-ugui-tile-label .ef-ugui-text { letter-spacing: -.02em; }
+.ef-ugui-tile > [data-ef-node$="/Btn"] > .ef-ugui-img { opacity: .9 !important; }
+.ef-ugui-factory-light { opacity: .23; }
+.ef-ugui-clickable:is(:hover,:focus-visible) .ef-ugui-factory-light { opacity: .9; }
+.ef-ugui-node[data-ef-node$="/GlowLeftBtn"] > .ef-ugui-img,
+.ef-ugui-node[data-ef-node$="/GlowRightBtn"] > .ef-ugui-img { opacity: .16; }
+.ef-ugui-mirrored-plane {
+  position: absolute; inset: 0;
+  transform: scaleY(-1);
+}
+.ef-ugui-mirrored-plane .ef-ugui-img { transform: scaleY(-1); }
+.ef-ugui-mirrored-plane > .ef-ugui-node > .ef-ugui-img { opacity: .58; }
+.ef-ugui-center-map {
+  width: 732px;
+  height: 732px;
+  background: radial-gradient(circle, rgba(12,17,21,.77) 0%, rgba(12,17,21,.61) 38%, rgba(12,17,21,.15) 67%);
+}
+.ef-ugui-map-bg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .17;
+  filter: none;
+}
+.ef-ugui-map-ring {
+  opacity: .34;
+  inset: 64px;
+  width: calc(100% - 128px);
+  height: calc(100% - 128px);
+}
+.ef-ugui-map-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: 410px;
+  text-shadow: 0 2px 8px #000;
+}
+.ef-ugui-map-badge {
+  display: block;
+  font-size: 21px;
+  letter-spacing: .1em;
+  color: #f6df27;
+  line-height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+}
+.ef-ugui-map-title {
+  margin: 67px auto 8px;
+  max-width: 380px;
+  font-size: 28px;
+  line-height: 1.25;
+  letter-spacing: .03em;
+}
+.ef-ugui-banner-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  color: rgba(247,247,245,.86);
+  letter-spacing: .14em;
+}
+.ef-ugui-operator-card {
+  inset: 3px auto auto 10px;
+  width: 386px;
+  height: 148px;
+  padding: 21px 30px 20px 24px;
+  box-sizing: border-box;
+  gap: 14px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ef-ugui-op-avatar { width: 98px; height: 98px; }
+.ef-ugui-op-portrait { width: 100%; height: 100%; object-fit: contain; }
+.ef-ugui-op-meta { overflow: hidden; }
+.ef-ugui-op-name { font-size: 26px; line-height: 1.25; }
+.ef-ugui-op-uid {
+  font-size: 11.5px;
+  letter-spacing: .11em;
+  margin: 0 0 5px;
+  color: rgba(245,245,240,.69);
+}
+.ef-ugui-op-status {
+  margin-top: 6px;
+  color: #f6e126;
+  font-family: 'EF-HarmonyOS',sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .08em;
+}
+.ef-ugui-banner-card {
+  overflow: visible;
+  display: block;
+  border-radius: 0;
+}
+.ef-ugui-banner-art { border-radius: 5px; }
+.ef-ugui-banner-tabs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 18px);
+  height: 39px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ef-ugui-btab, .ef-ugui-btab.active {
+  box-sizing: border-box;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  font-weight: 700;
+  font-size: 19px;
+  padding: 0 7px;
+  text-shadow: 0 1px 5px #080808;
+  background: rgba(12,15,18,.78);
+  color: rgba(250,250,247,.83);
+}
+.ef-ugui-btab.active {
+  background-color: rgba(12,15,18,.92);
+  color: #ffeb21;
+  background-image: url('/endfield-theme/assets/watch_sprites/ui_main_menu_prgs_nml_29329.png');
+  background-blend-mode: luminosity;
+  background-position: center bottom;
+  background-size: 100% 3px;
+  background-repeat: no-repeat;
+}
+.ef-ugui-btab:is(:hover,:focus-visible) { color: white; }
+.ef-ugui-next { flex: 0 0 74px; }
+@media (max-width: 1040px), (max-height: 660px) {
+  .ef-ugui-op-uid { display: none; }
+  .ef-ugui-op-name { font-size: 30px; }
+  .ef-ugui-op-status, .ef-ugui-banner-clock { font-size: 21px; }
+  .ef-ugui-btab, .ef-ugui-btab.active { font-size: 22px; }
+  .ef-ugui-map-title { font-size: 33px; }
+  .ef-ugui-map-badge { font-size: 23px; }
+}
+`;
+}

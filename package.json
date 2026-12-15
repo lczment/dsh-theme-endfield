@@ -1,0 +1,49 @@
+{
+  "name": "@lczment/dsh-theme-endfield",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Arknights: Endfield (PRTS / Talos-II) full UI overhaul theme plugin for DeepSeek Harness, featuring dual official palettes, extracted fonts & UI textures, real Hermite AnimationClip player, and official UI sound effects.",
+  "license": "MIT",
+  "author": "lczment",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "theme",
+    "endfield",
+    "arknights",
+    "prts",
+    "ui"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.5",
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "assets/**"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "check": "node --check index.js && node --check client.js",
+    "test": "node tools/smoke-test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

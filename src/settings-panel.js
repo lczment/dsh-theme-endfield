@@ -1,0 +1,157 @@
+// Native settings.section and sidebar.footer.action. All controls remain usable with the skin disabled.
+export const LOCALES = {
+  zh: {
+    navTitle: "终末地主题", quickLabel: "终末地", quickOn: "关闭终末地主题", quickOff: "开启终末地主题",
+    appearance: "界面", interaction: "交互与动效", sound: "声音",
+    enabled: "启用终末地主题", enabledDesc: "关闭后恢复原生界面，保留当前偏好。",
+    unavailable: "资源服务暂时不可用。请检查主题插件是否已加载。",
+    preset: "界面配色", presetFollow: "跟随 DSH", presetDark: "深色", presetLight: "浅色",
+    chamfer: "边角样式", chamferFull: "切角", chamferSubtle: "小切角", chamferOff: "直角",
+    fonts: "界面字体", fontsFull: "终末地", fontsSystem: "系统默认",
+    radialSettings: "使用 Watch 设置首页", radialSettingsDesc: "打开设置时先进入 Watch，选择分区后调整选项。",
+    heroStage: "新会话欢迎页", hudChrome: "状态栏", gridCanvas: "PRTS 背景点阵", gridOpacity: "点阵不透明度",
+    motion: "动态效果", motionExtreme: "完整", motionStandard: "标准", motionReduced: "精简",
+    clickRipple: "点击特效", bootIntro: "启动动画", replayBoot: "重播动画",
+    sfxEnabled: "界面音效", sfxVolume: "音效音量", testSfx: "试听",
+    on: "开", off: "关", reset: "恢复默认设置",
+  },
+  en: {
+    navTitle: "Endfield Theme", quickLabel: "Endfield", quickOn: "Disable Endfield theme", quickOff: "Enable Endfield theme",
+    appearance: "Appearance", interaction: "Interaction and motion", sound: "Audio",
+    enabled: "Enable Endfield theme", enabledDesc: "Switch back to the original interface without losing your preferences.",
+    unavailable: "Theme resources are unavailable. Check that the plugin is loaded.",
+    preset: "Color scheme", presetFollow: "Follow DSH", presetDark: "Dark", presetLight: "Light",
+    chamfer: "Corners", chamferFull: "Cut", chamferSubtle: "Subtle", chamferOff: "Square",
+    fonts: "Typeface", fontsFull: "Endfield", fontsSystem: "System",
+    radialSettings: "Use Watch as settings home", radialSettingsDesc: "Open Watch first when opening Settings, then pick a section.",
+    heroStage: "Welcome screen", hudChrome: "Status bar", gridCanvas: "PRTS dot pattern", gridOpacity: "Pattern opacity",
+    motion: "Motion", motionExtreme: "Full", motionStandard: "Standard", motionReduced: "Reduced",
+    clickRipple: "Click effects", bootIntro: "Startup animation", replayBoot: "Replay",
+    sfxEnabled: "Interface sounds", sfxVolume: "Volume", testSfx: "Preview",
+    on: "On", off: "Off", reset: "Restore defaults",
+  },
+};
+
+export function makeSettingsPanel(React, controller, t) {
+  const h = React.createElement;
+  const save = (field, value) => {
+    if (controller.getConfig()[field] !== value) controller.updateConfig({ [field]: value });
+  };
+
+  // Keep pointer-rate updates local. Commit once on release, or after a very short idle
+  // interval when a keyboard / accessibility input doesn't emit a pointer event.
+  function Level({ field, value, disabled }) {
+    const [draft, setDraft] = React.useState(null);
+    const pending = React.useRef(null);
+    const timer = React.useRef(null);
+    const commit = () => {
+      clearTimeout(timer.current);
+      const next = pending.current;
+      if (next === null) return;
+      pending.current = null;
+      setDraft(null);
+      save(field, next);
+    };
+    React.useEffect(() => () => clearTimeout(timer.current), []);
+    const level = draft ?? value;
+    const pct = Math.round(level * 100) + "%";
+    return h("div", { className: "ef-pref-level" },
+      h("input", {
+        type: "range", min: 0, max: 1, step: 0.05, value: level, disabled,
+        "aria-label": t(field), "aria-valuetext": pct,
+        onChange: (e) => {
+          const v = Number(e.target.value);
+          pending.current = v;
+          setDraft(v);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(commit, 160);
+        },
+        onBlur: commit, onKeyUp: commit, onPointerUp: commit, onPointerCancel: commit,
+      }),
+      h("output", null, pct),
+    );
+  }
+
+  function SettingsPanel() {
+    const [cfg, setCfg] = React.useState(() => controller.getConfig());
+    const [unavailable, setUnavailable] = React.useState(false);
+    React.useEffect(() => controller.subscribe(setCfg), []);
+    React.useEffect(() => {
+      if (typeof fetch !== "function") return;
+      const abort = new AbortController();
+      fetch("/endfield-theme/health", { cache: "no-store", signal: abort.signal })
+        .then((r) => r.ok ? r.json() : null)
+        .then((d) => { if (!abort.signal.aborted) setUnavailable(!d?.ok); })
+        .catch(() => { if (!abort.signal.aborted) setUnavailable(true); });
+      return () => abort.abort();
+    }, []);
+
+    const row = (field, control, description, extra) =>
+      h("div", { className: "ef-pref-row", key: field },
+        h("div", { className: "ef-pref-copy" },
+          h("span", null, t(field)),
+          description && h("small", null, t(description))),
+        h("div", { className: "ef-pref-controls" }, extra, control));
+    const group = (name, ...rows) =>
+      h("section", { className: "ef-pref-group", "aria-label": t(name) },
+        h("h3", null, t(name)), ...rows);
+    const action = (name, onClick, disabled = false) =>
+      h("button", { type: "button", className: "ef-pref-action", onClick, disabled }, t(name));
+    const toggle = (field, description, extra) =>
+      row(field, h("div", { className: "ef-pref-switch", role: "group", "aria-label": t(field) },
+        ...[false, true].map((state) => h("button", {
+          type: "button", key: String(state), "aria-pressed": cfg[field] === state,
+          onClick: () => save(field, state),
+        }, t(state ? "on" : "off")))), description, extra);
+    const choices = (field, options) =>
+      row(field, h("div", { className: "ef-pref-options", role: "group", "aria-label": t(field) },
+        ...options.map((option) => h("button", {
+          type: "button", key: option, "aria-pressed": cfg[field] === option,
+          onClick: () => save(field, option),
+        }, t(field + option[0].toUpperCase() + option.slice(1))))));
+    const slider = (field, enabled) =>
+      row(field, h(Level, { field, value: cfg[field], disabled: !enabled }));
+
+    return h("div", { className: "ef-preferences" },
+      unavailable && h("div", { className: "ef-pref-warning", role: "status" }, t("unavailable")),
+      group("appearance",
+        toggle("enabled", "enabledDesc"),
+        choices("preset", ["follow", "dark", "light"]),
+        choices("fonts", ["full", "system"]),
+        choices("chamfer", ["full", "subtle", "off"]),
+        toggle("radialSettings", "radialSettingsDesc"),
+        toggle("heroStage"),
+        toggle("hudChrome")),
+      group("interaction",
+        choices("motion", ["extreme", "standard", "reduced"]),
+        toggle("bootIntro", null, action("replayBoot", () => controller.replayBoot(), !cfg.enabled)),
+        toggle("clickRipple"),
+        toggle("gridCanvas"),
+        slider("gridOpacity", cfg.gridCanvas)),
+      group("sound",
+        toggle("sfxEnabled", null, action("testSfx", () => controller.audio.play("complete"), !cfg.enabled || !cfg.sfxEnabled)),
+        slider("sfxVolume", cfg.sfxEnabled)),
+      h("div", { className: "ef-pref-footer" }, action("reset", () => controller.resetConfig())));
+  }
+
+  SettingsPanel.displayName = "EndfieldSettingsPanel";
+  return SettingsPanel;
+}
+
+export function makeQuickToggle(React, controller, t) {
+  const h = React.createElement;
+
+  function QuickToggle({ wide }) {
+    const [enabled, setEnabled] = React.useState(() => controller.getConfig().enabled);
+    React.useEffect(() => controller.subscribe((cfg) => setEnabled(cfg.enabled)), []);
+    const title = t(enabled ? "quickOn" : "quickOff");
+    return h("button", {
+      type: "button", className: "ef-quick-toggle", "data-active": enabled ? "1" : "0",
+      title, "aria-label": title, "aria-pressed": enabled,
+      onClick: () => controller.updateConfig({ enabled: !enabled }),
+    }, h("span", { className: "ef-quick-dot" }), wide && h("span", null, t("quickLabel")));
+  }
+
+  QuickToggle.displayName = "EndfieldQuickToggle";
+  return QuickToggle;
+}
