@@ -63,8 +63,8 @@ export function makeLanding(React, ReactDOM, controller) {
     useLayout(() => {
       if (!live || !pane || cfg.motion === "reduced" || !imgRef.current?.animate) return;
       const anim = imgRef.current.animate(
-        [{ opacity: 0, transform: "scale(1.03) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-        { duration: 360, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+        [{ opacity: 0, transform: "scale(1.035) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+        { duration: 580, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
       );
       return () => anim.cancel();
     }, [scene.image, live, pane, cfg.motion]);
@@ -94,7 +94,7 @@ export function makeLanding(React, ReactDOM, controller) {
       fadeTimerRef.current = window.setTimeout(() => {
         fadeTimerRef.current = null;
         setPrevImage("");
-      }, 380);
+      }, 600);
     };
 
     if (!live) return null;

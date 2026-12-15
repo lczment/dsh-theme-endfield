@@ -245,7 +245,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       header.setAttribute("data-ef-node", "Main/TopNode");
       options.setAttribute("data-ef-node", entering ? "Main/ContentNode" : "Main/ContentNode/SettingListNode");
       const stop = controller.anim.playClip(panelEl, entering ? "gamesetting_in" : "gamesetting_change", {
-        baseline: "end", speed: 1,
+        baseline: "end", speed: entering ? 0.78 : 0.85,
       });
       return () => {
         stop();
@@ -316,7 +316,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
                   { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
                   { opacity: 0, transform: "translate3d(0, 14px, 0) scale(0.96)" },
                 ],
-                { duration: 220, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+                { duration: 340, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
               ),
             );
           } catch {}
@@ -325,7 +325,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       transitionTimerRef.current = window.setTimeout(() => {
         clearExitTransition();
         setHome(true);
-      }, 220);
+      }, 350);
     }, [home, cfg.motion, panel, clearExitTransition]);
 
     const close = React.useCallback(() => {
@@ -674,7 +674,7 @@ export function makeWatchHubOverlay(React, controller) {
       if (closingRef.current || !mountedRef.current) return;
       closingRef.current = true;
       stopPlayback();
-      const speed = opts.speed || 1;
+      const speed = opts.speed || 0.65;
       const keepBridge = !!opts.keepBackdropBridge;
       if (!keepBridge && typeof document !== "undefined") {
         document.body?.removeAttribute("data-ef-surface-open");
@@ -712,7 +712,7 @@ export function makeWatchHubOverlay(React, controller) {
         finishClose();
         return;
       }
-      const outMs = Math.round(340 / speed);
+      const outMs = Math.round(330 / speed);
       if (backdropRef.current?.animate) {
         try {
           backdropAnimsRef.current.push(
@@ -733,7 +733,7 @@ export function makeWatchHubOverlay(React, controller) {
           );
         } catch {}
       }
-      closeTimerRef.current = window.setTimeout(finishClose, Math.round(420 / speed));
+      closeTimerRef.current = window.setTimeout(finishClose, Math.round(440 / speed));
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
         baseline: "start", speed, keepFinalStyle: true, onComplete: finishClose,
       });
@@ -828,7 +828,7 @@ export function makeWatchHubOverlay(React, controller) {
             backdropAnimsRef.current.push(
               backdropRef.current.animate(
                 [{ opacity: 0 }, { opacity: 1 }],
-                { duration: 380, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+                { duration: 560, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
               ),
             );
           } catch {}
@@ -837,14 +837,15 @@ export function makeWatchHubOverlay(React, controller) {
           try {
             backdropAnimsRef.current.push(
               bgImgRef.current.animate(
-                [{ opacity: 0.15, transform: "scale(1.10) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-                { duration: 520, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+                [{ opacity: 0.12, transform: "scale(1.10) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+                { duration: 760, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
               ),
             );
           } catch {}
         }
         stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
           baseline: "end",
+          speed: 0.72,
           onComplete: () => {
             if (!active || closingRef.current || !stageRef.current) return;
             stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_loop", {
@@ -909,7 +910,7 @@ export function makeWatchHubOverlay(React, controller) {
         if (closingRef.current) return;
         if (onSection) {
           if (prefersStill) onSection(targetLabel);
-          else requestClose(() => onSection(targetLabel), { speed: 1.35, keepBackdropBridge: true });
+          else requestClose(() => onSection(targetLabel), { speed: 0.85, keepBackdropBridge: true });
         } else {
           requestClose(() => runAfterClose(() => controller.openSettings(targetLabel)));
         }

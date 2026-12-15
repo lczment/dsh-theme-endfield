@@ -276,12 +276,11 @@ function compileClipKeyframes(clip, opts = {}) {
 
       let sx = s["m_LocalScale.x"] ?? s["_scale.x"] ?? null;
       let sy = s["m_LocalScale.y"] ?? s["_scale.y"] ?? null;
+      let perspScale = null;
       // Avoid nested perspective() inside overflow-y:auto scrollers for small Z offsets;
-      // fold small Z into equivalent 2D perspective scale while preserving Content/WatchNode's 3D hinge.
+      // keep perspScale separate so buildTransformString multiplies by data-ef-base-sx/sy!
       if (!hinge && typeof dz === "number" && Math.abs(dz) <= 80) {
-        const perspScale = 1400 / Math.max(200, 1400 - dz);
-        sx = (typeof sx === "number" ? sx : 1) * perspScale;
-        sy = (typeof sy === "number" ? sy : 1) * perspScale;
+        perspScale = 1400 / Math.max(200, 1400 - dz);
         dz = null;
       }
       const texStY = s["material._MainTex_ST.y"];
@@ -326,6 +325,7 @@ function compileClipKeyframes(clip, opts = {}) {
         dz,
         sx,
         sy,
+        perspScale,
         rotZ,
         rotX,
         imageAlpha,
@@ -366,9 +366,10 @@ function buildTransformString(frame, baseSx, baseSy, baseRot) {
 
   if (frame.rotX != null) parts.push("rotateX(" + frame.rotX.toFixed(4) + "deg)");
 
-  const sx = typeof frame.sx === "number" ? frame.sx : baseSx;
-  const sy = typeof frame.sy === "number" ? frame.sy : baseSy;
-  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number") {
+  const pScale = typeof frame.perspScale === "number" ? frame.perspScale : 1;
+  const sx = (typeof frame.sx === "number" ? frame.sx : baseSx) * pScale;
+  const sy = (typeof frame.sy === "number" ? frame.sy : baseSy) * pScale;
+  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number" || typeof frame.perspScale === "number") {
     parts.push(`scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`);
   }
 
@@ -409,7 +410,7 @@ function queryTargets(rootEl, path) {
 
 function hasClipTransform(f) {
   return f.dx != null || f.dy != null || f.dz != null ||
-    f.sx != null || f.sy != null || f.rotZ != null || f.rotX != null;
+    f.sx != null || f.sy != null || f.perspScale != null || f.rotZ != null || f.rotX != null;
 }
 
 // Bind a fresh scene once per play, so React can replace nodes between runs.
@@ -477,7 +478,7 @@ function sampleClipFrame(frames, offset) {
   if (offset === b.offset) return b;
   const mix = (offset - a.offset) / (b.offset - a.offset);
   const f = { ...a };
-  for (const k of ["dx", "dy", "dz", "sx", "sy", "rotZ", "rotX", "opacity"]) {
+  for (const k of ["dx", "dy", "dz", "sx", "sy", "perspScale", "rotZ", "rotX", "opacity"]) {
     if (a[k] != null) f[k] = a[k] + (b[k] - a[k]) * mix;
   }
   if (f.visibility) f.opacity = a.opacity;
@@ -1784,7 +1785,7 @@ body[data-ef-enabled="1"] [role="menuitem"] {
 
 /* Synchronized GPU depth-recede on underlying DSH workspace when Watch/Settings is open */
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transition: transform 380ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 340ms ease-out;
+  transition: transform 580ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 520ms ease-out;
   transform-origin: center center;
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
@@ -2473,7 +2474,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       header.setAttribute("data-ef-node", "Main/TopNode");
       options.setAttribute("data-ef-node", entering ? "Main/ContentNode" : "Main/ContentNode/SettingListNode");
       const stop = controller.anim.playClip(panelEl, entering ? "gamesetting_in" : "gamesetting_change", {
-        baseline: "end", speed: 1,
+        baseline: "end", speed: entering ? 0.78 : 0.85,
       });
       return () => {
         stop();
@@ -2544,7 +2545,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
                   { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
                   { opacity: 0, transform: "translate3d(0, 14px, 0) scale(0.96)" },
                 ],
-                { duration: 220, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+                { duration: 340, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
               ),
             );
           } catch {}
@@ -2553,7 +2554,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       transitionTimerRef.current = window.setTimeout(() => {
         clearExitTransition();
         setHome(true);
-      }, 220);
+      }, 350);
     }, [home, cfg.motion, panel, clearExitTransition]);
 
     const close = React.useCallback(() => {
@@ -2902,7 +2903,7 @@ function makeWatchHubOverlay(React, controller) {
       if (closingRef.current || !mountedRef.current) return;
       closingRef.current = true;
       stopPlayback();
-      const speed = opts.speed || 1;
+      const speed = opts.speed || 0.65;
       const keepBridge = !!opts.keepBackdropBridge;
       if (!keepBridge && typeof document !== "undefined") {
         document.body?.removeAttribute("data-ef-surface-open");
@@ -2940,7 +2941,7 @@ function makeWatchHubOverlay(React, controller) {
         finishClose();
         return;
       }
-      const outMs = Math.round(340 / speed);
+      const outMs = Math.round(330 / speed);
       if (backdropRef.current?.animate) {
         try {
           backdropAnimsRef.current.push(
@@ -2961,7 +2962,7 @@ function makeWatchHubOverlay(React, controller) {
           );
         } catch {}
       }
-      closeTimerRef.current = window.setTimeout(finishClose, Math.round(420 / speed));
+      closeTimerRef.current = window.setTimeout(finishClose, Math.round(440 / speed));
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
         baseline: "start", speed, keepFinalStyle: true, onComplete: finishClose,
       });
@@ -3056,7 +3057,7 @@ function makeWatchHubOverlay(React, controller) {
             backdropAnimsRef.current.push(
               backdropRef.current.animate(
                 [{ opacity: 0 }, { opacity: 1 }],
-                { duration: 380, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+                { duration: 560, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
               ),
             );
           } catch {}
@@ -3065,14 +3066,15 @@ function makeWatchHubOverlay(React, controller) {
           try {
             backdropAnimsRef.current.push(
               bgImgRef.current.animate(
-                [{ opacity: 0.15, transform: "scale(1.10) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-                { duration: 520, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+                [{ opacity: 0.12, transform: "scale(1.10) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+                { duration: 760, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
               ),
             );
           } catch {}
         }
         stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
           baseline: "end",
+          speed: 0.72,
           onComplete: () => {
             if (!active || closingRef.current || !stageRef.current) return;
             stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_loop", {
@@ -3137,7 +3139,7 @@ function makeWatchHubOverlay(React, controller) {
         if (closingRef.current) return;
         if (onSection) {
           if (prefersStill) onSection(targetLabel);
-          else requestClose(() => onSection(targetLabel), { speed: 1.35, keepBackdropBridge: true });
+          else requestClose(() => onSection(targetLabel), { speed: 0.85, keepBackdropBridge: true });
         } else {
           requestClose(() => runAfterClose(() => controller.openSettings(targetLabel)));
         }
@@ -4050,8 +4052,8 @@ function makeLanding(React, ReactDOM, controller) {
     useLayout(() => {
       if (!live || !pane || cfg.motion === "reduced" || !imgRef.current?.animate) return;
       const anim = imgRef.current.animate(
-        [{ opacity: 0, transform: "scale(1.03) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-        { duration: 360, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+        [{ opacity: 0, transform: "scale(1.035) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+        { duration: 580, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
       );
       return () => anim.cancel();
     }, [scene.image, live, pane, cfg.motion]);
@@ -4081,7 +4083,7 @@ function makeLanding(React, ReactDOM, controller) {
       fadeTimerRef.current = window.setTimeout(() => {
         fadeTimerRef.current = null;
         setPrevImage("");
-      }, 380);
+      }, 600);
     };
 
     if (!live) return null;
@@ -4511,7 +4513,7 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
   background: #0b1015 !important;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open="1"]:not([data-ef-watch-home]) {
-  animation: ef-settings-plate-in 260ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
+  animation: ef-settings-plate-in 420ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
 }
 .AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;

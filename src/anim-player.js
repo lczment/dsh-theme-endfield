@@ -151,12 +151,11 @@ export function compileClipKeyframes(clip, opts = {}) {
 
       let sx = s["m_LocalScale.x"] ?? s["_scale.x"] ?? null;
       let sy = s["m_LocalScale.y"] ?? s["_scale.y"] ?? null;
+      let perspScale = null;
       // Avoid nested perspective() inside overflow-y:auto scrollers for small Z offsets;
-      // fold small Z into equivalent 2D perspective scale while preserving Content/WatchNode's 3D hinge.
+      // keep perspScale separate so buildTransformString multiplies by data-ef-base-sx/sy!
       if (!hinge && typeof dz === "number" && Math.abs(dz) <= 80) {
-        const perspScale = 1400 / Math.max(200, 1400 - dz);
-        sx = (typeof sx === "number" ? sx : 1) * perspScale;
-        sy = (typeof sy === "number" ? sy : 1) * perspScale;
+        perspScale = 1400 / Math.max(200, 1400 - dz);
         dz = null;
       }
       const texStY = s["material._MainTex_ST.y"];
@@ -201,6 +200,7 @@ export function compileClipKeyframes(clip, opts = {}) {
         dz,
         sx,
         sy,
+        perspScale,
         rotZ,
         rotX,
         imageAlpha,
@@ -241,9 +241,10 @@ function buildTransformString(frame, baseSx, baseSy, baseRot) {
 
   if (frame.rotX != null) parts.push("rotateX(" + frame.rotX.toFixed(4) + "deg)");
 
-  const sx = typeof frame.sx === "number" ? frame.sx : baseSx;
-  const sy = typeof frame.sy === "number" ? frame.sy : baseSy;
-  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number") {
+  const pScale = typeof frame.perspScale === "number" ? frame.perspScale : 1;
+  const sx = (typeof frame.sx === "number" ? frame.sx : baseSx) * pScale;
+  const sy = (typeof frame.sy === "number" ? frame.sy : baseSy) * pScale;
+  if (Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005 || typeof frame.sx === "number" || typeof frame.sy === "number" || typeof frame.perspScale === "number") {
     parts.push(`scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`);
   }
 
@@ -284,7 +285,7 @@ function queryTargets(rootEl, path) {
 
 function hasClipTransform(f) {
   return f.dx != null || f.dy != null || f.dz != null ||
-    f.sx != null || f.sy != null || f.rotZ != null || f.rotX != null;
+    f.sx != null || f.sy != null || f.perspScale != null || f.rotZ != null || f.rotX != null;
 }
 
 // Bind a fresh scene once per play, so React can replace nodes between runs.
@@ -352,7 +353,7 @@ function sampleClipFrame(frames, offset) {
   if (offset === b.offset) return b;
   const mix = (offset - a.offset) / (b.offset - a.offset);
   const f = { ...a };
-  for (const k of ["dx", "dy", "dz", "sx", "sy", "rotZ", "rotX", "opacity"]) {
+  for (const k of ["dx", "dy", "dz", "sx", "sy", "perspScale", "rotZ", "rotX", "opacity"]) {
     if (a[k] != null) f[k] = a[k] + (b[k] - a[k]) * mix;
   }
   if (f.visibility) f.opacity = a.opacity;
