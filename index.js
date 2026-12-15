@@ -36,7 +36,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   clickRipple: true,
   customWatchBg: "",
   customLandingBg: "",
-  customWatchBanner: "",
   customAvatar: "",
   assistantName: "PRTS",
   customAssistantAvatar: "",
@@ -50,7 +49,6 @@ const FONTS = new Set(["full", "system"]);
 const MEDIA_SLOT_TO_KEY = Object.freeze({
   watchBg: "customWatchBg",
   landingBg: "customLandingBg",
-  watchBanner: "customWatchBanner",
   avatar: "customAvatar",
   assistantAvatar: "customAssistantAvatar",
 });
@@ -121,7 +119,6 @@ export function sanitizeConfig(raw) {
     clickRipple: typeof src.clickRipple === "boolean" ? src.clickRipple : DEFAULT_CONFIG.clickRipple,
     customWatchBg: sanitizeMediaUrl(src.customWatchBg),
     customLandingBg: sanitizeMediaUrl(src.customLandingBg),
-    customWatchBanner: sanitizeMediaUrl(src.customWatchBanner),
     customAvatar: sanitizeMediaUrl(src.customAvatar),
     assistantName: typeof src.assistantName === "string" ? src.assistantName.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 24) || "PRTS" : "PRTS",
     customAssistantAvatar: sanitizeMediaUrl(src.customAssistantAvatar),

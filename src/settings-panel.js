@@ -16,7 +16,6 @@ export const LOCALES = {
     mediaGroup: "自定义图片与背景",
     customWatchBg: "Watch 菜单背景", customWatchBgDesc: "替换 Watch 终端界面的全屏背景图（PNG / JPG / WebP）。",
     customLandingBg: "新会话欢迎背景", customLandingBgDesc: "添加自定义场景图到新会话欢迎页背景。",
-    customWatchBanner: "Watch 右上角横幅", customWatchBannerDesc: "替换 Watch 右上角宣传横幅图。",
     assistantName: "助手名称", assistantNameDesc: "显示在每条回复上方，留空恢复 PRTS。", resetAssistant: "恢复默认",
     customAssistantAvatar: "助手头像", customAssistantAvatarDesc: "仅用于聊天回复，建议使用方形图片。",
     customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
@@ -39,7 +38,6 @@ export const LOCALES = {
     mediaGroup: "Custom media & backgrounds",
     customWatchBg: "Watch background", customWatchBgDesc: "Replace the Watch overlay backdrop image (PNG / JPG / WebP).",
     customLandingBg: "Welcome background", customLandingBgDesc: "Add a custom scene image to the new-session welcome stage.",
-    customWatchBanner: "Watch top-right banner", customWatchBannerDesc: "Replace the banner card image in the Watch hub.",
     assistantName: "Assistant name", assistantNameDesc: "Shown above replies. Clear to restore PRTS.", resetAssistant: "Reset",
     customAssistantAvatar: "Assistant avatar", customAssistantAvatarDesc: "Used only for replies. A square image works best.",
     customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
@@ -228,10 +226,6 @@ export function makeSettingsPanel(React, controller, t) {
         h(MediaPicker, {
           slot: "landingBg", field: "customLandingBg", value: cfg.customLandingBg,
           defaultPreview: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png",
-        }),
-        h(MediaPicker, {
-          slot: "watchBanner", field: "customWatchBanner", value: cfg.customWatchBanner,
-          defaultPreview: "/endfield-theme/assets/watch_sprites/new_journey.png",
         }),
         h(MediaPicker, {
           slot: "avatar", field: "customAvatar", value: cfg.customAvatar,

@@ -30,7 +30,6 @@ const DEFAULT_CFG = {
   clickRipple: true,
   customWatchBg: "",
   customLandingBg: "",
-  customWatchBanner: "",
   customAvatar: "",
   assistantName: "PRTS",
   customAssistantAvatar: "",
@@ -111,7 +110,7 @@ export function createPlugin(React, ReactDOM) {
       // A slider can produce dozens of values per second. Keep the final value,
       // and never let an older POST finish after the next one.
       const mediaFields = {
-        watchBg: "customWatchBg", landingBg: "customLandingBg", watchBanner: "customWatchBanner",
+        watchBg: "customWatchBg", landingBg: "customLandingBg",
         avatar: "customAvatar", assistantAvatar: "customAssistantAvatar",
       };
       const applyMedia = (slot, data) => {

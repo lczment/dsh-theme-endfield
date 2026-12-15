@@ -1315,10 +1315,6 @@ export function makeWatchHubOverlay(React, controller) {
         },
         "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode/BannerList": {
           customOverlay: h("div", { className: "ef-ugui-banner-card" },
-            cfg.customWatchBanner && h("img", {
-              src: cfg.customWatchBanner,
-              alt: "", className: "ef-ugui-banner-art",
-            }),
             h("div", { className: "ef-ugui-sessions-box" },
               h("div", { className: "ef-ugui-session-hdr" },
                 h("span", null, "近期会话"),
@@ -1462,7 +1458,7 @@ export function makeWatchHubOverlay(React, controller) {
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
     }, [scene, sections, panels, recentSessions, navigateSession, convoTitle, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
-        cfg.customAvatar, cfg.customWatchBanner, opName, opAvatar, avatarFailed, busy, arc,
+        cfg.customAvatar, opName, opAvatar, avatarFailed, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, toggleSfx, showToast, selectRightMode]);
 
     if (!mounted || !cfg.enabled) return null;

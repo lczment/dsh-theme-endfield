@@ -311,7 +311,6 @@ export function buildWatchPolish() {
   background: linear-gradient(155deg, rgba(20, 24, 30, 0.94), rgba(11, 14, 18, 0.96));
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
-.ef-ugui-banner-art { border-radius: 5px; opacity: 0.34; }
 .ef-ugui-sessions-box {
   position: relative;
   z-index: 2;

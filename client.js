@@ -1710,14 +1710,6 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   justify-content: flex-end;
   pointer-events: auto;
 }
-.ef-ugui-banner-art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-}
 .ef-ugui-banner-scrim {
   position: relative;
   z-index: 2;
@@ -4520,10 +4512,6 @@ function makeWatchHubOverlay(React, controller) {
         },
         "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode/BannerList": {
           customOverlay: h("div", { className: "ef-ugui-banner-card" },
-            cfg.customWatchBanner && h("img", {
-              src: cfg.customWatchBanner,
-              alt: "", className: "ef-ugui-banner-art",
-            }),
             h("div", { className: "ef-ugui-sessions-box" },
               h("div", { className: "ef-ugui-session-hdr" },
                 h("span", null, "近期会话"),
@@ -4667,7 +4655,7 @@ function makeWatchHubOverlay(React, controller) {
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
     }, [scene, sections, panels, recentSessions, navigateSession, convoTitle, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
-        cfg.customAvatar, cfg.customWatchBanner, opName, opAvatar, avatarFailed, busy, arc,
+        cfg.customAvatar, opName, opAvatar, avatarFailed, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, toggleSfx, showToast, selectRightMode]);
 
     if (!mounted || !cfg.enabled) return null;
@@ -4956,7 +4944,6 @@ const LOCALES = {
     mediaGroup: "自定义图片与背景",
     customWatchBg: "Watch 菜单背景", customWatchBgDesc: "替换 Watch 终端界面的全屏背景图（PNG / JPG / WebP）。",
     customLandingBg: "新会话欢迎背景", customLandingBgDesc: "添加自定义场景图到新会话欢迎页背景。",
-    customWatchBanner: "Watch 右上角横幅", customWatchBannerDesc: "替换 Watch 右上角宣传横幅图。",
     assistantName: "助手名称", assistantNameDesc: "显示在每条回复上方，留空恢复 PRTS。", resetAssistant: "恢复默认",
     customAssistantAvatar: "助手头像", customAssistantAvatarDesc: "仅用于聊天回复，建议使用方形图片。",
     customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
@@ -4979,7 +4966,6 @@ const LOCALES = {
     mediaGroup: "Custom media & backgrounds",
     customWatchBg: "Watch background", customWatchBgDesc: "Replace the Watch overlay backdrop image (PNG / JPG / WebP).",
     customLandingBg: "Welcome background", customLandingBgDesc: "Add a custom scene image to the new-session welcome stage.",
-    customWatchBanner: "Watch top-right banner", customWatchBannerDesc: "Replace the banner card image in the Watch hub.",
     assistantName: "Assistant name", assistantNameDesc: "Shown above replies. Clear to restore PRTS.", resetAssistant: "Reset",
     customAssistantAvatar: "Assistant avatar", customAssistantAvatarDesc: "Used only for replies. A square image works best.",
     customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
@@ -5168,10 +5154,6 @@ function makeSettingsPanel(React, controller, t) {
         h(MediaPicker, {
           slot: "landingBg", field: "customLandingBg", value: cfg.customLandingBg,
           defaultPreview: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png",
-        }),
-        h(MediaPicker, {
-          slot: "watchBanner", field: "customWatchBanner", value: cfg.customWatchBanner,
-          defaultPreview: "/endfield-theme/assets/watch_sprites/new_journey.png",
         }),
         h(MediaPicker, {
           slot: "avatar", field: "customAvatar", value: cfg.customAvatar,
@@ -6127,7 +6109,6 @@ function buildWatchPolish() {
   background: linear-gradient(155deg, rgba(20, 24, 30, 0.94), rgba(11, 14, 18, 0.96));
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
-.ef-ugui-banner-art { border-radius: 5px; opacity: 0.34; }
 .ef-ugui-sessions-box {
   position: relative;
   z-index: 2;
@@ -6273,7 +6254,6 @@ const DEFAULT_CFG = {
   clickRipple: true,
   customWatchBg: "",
   customLandingBg: "",
-  customWatchBanner: "",
   customAvatar: "",
   assistantName: "PRTS",
   customAssistantAvatar: "",
@@ -6354,7 +6334,7 @@ function createPlugin(React, ReactDOM) {
       // A slider can produce dozens of values per second. Keep the final value,
       // and never let an older POST finish after the next one.
       const mediaFields = {
-        watchBg: "customWatchBg", landingBg: "customLandingBg", watchBanner: "customWatchBanner",
+        watchBg: "customWatchBg", landingBg: "customLandingBg",
         avatar: "customAvatar", assistantAvatar: "customAssistantAvatar",
       };
       const applyMedia = (slot, data) => {

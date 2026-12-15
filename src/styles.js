@@ -729,14 +729,6 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   justify-content: flex-end;
   pointer-events: auto;
 }
-.ef-ugui-banner-art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-}
 .ef-ugui-banner-scrim {
   position: relative;
   z-index: 2;
