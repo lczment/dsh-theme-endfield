@@ -4944,6 +4944,8 @@ const LOCALES = {
     mediaGroup: "自定义图片与背景",
     customWatchBg: "Watch 菜单背景", customWatchBgDesc: "替换 Watch 终端界面的全屏背景图（PNG / JPG / WebP）。",
     customLandingBg: "新会话欢迎背景", customLandingBgDesc: "添加自定义场景图到新会话欢迎页背景。",
+    customLandingTitle: "自定义场景名称", customLandingTitleDesc: "显示在自定义欢迎背景左下角主标题，留空恢复默认。",
+    customLandingLabel: "自定义场景副标", customLandingLabelDesc: "显示在主标题上方（输入含 / 的文本可替换整行 TALOS-II / ...）。",
     assistantName: "助手名称", assistantNameDesc: "显示在每条回复上方，留空恢复 PRTS。", resetAssistant: "恢复默认",
     customAssistantAvatar: "助手头像", customAssistantAvatarDesc: "仅用于聊天回复，建议使用方形图片。",
     customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
@@ -4966,6 +4968,8 @@ const LOCALES = {
     mediaGroup: "Custom media & backgrounds",
     customWatchBg: "Watch background", customWatchBgDesc: "Replace the Watch overlay backdrop image (PNG / JPG / WebP).",
     customLandingBg: "Welcome background", customLandingBgDesc: "Add a custom scene image to the new-session welcome stage.",
+    customLandingTitle: "Custom scene title", customLandingTitleDesc: "Main title shown on your custom welcome scene. Clear to reset.",
+    customLandingLabel: "Custom scene subtitle", customLandingLabelDesc: "Tag above the title (include '/' to replace the full TALOS-II / ... line).",
     assistantName: "Assistant name", assistantNameDesc: "Shown above replies. Clear to restore PRTS.", resetAssistant: "Reset",
     customAssistantAvatar: "Assistant avatar", customAssistantAvatarDesc: "Used only for replies. A square image works best.",
     customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
@@ -5066,20 +5070,20 @@ function makeSettingsPanel(React, controller, t) {
         }, t("clearImage"))));
   }
 
-  function AssistantName({ value }) {
+  function TextField({ field, value, fallback, maxLength = 24 }) {
     const [draft, setDraft] = React.useState(null);
     return h(React.Fragment, null,
       h("input", {
-        type: "text", maxLength: 24, placeholder: "PRTS", value: draft ?? value,
+        type: "text", maxLength, placeholder: fallback, value: draft ?? value,
         className: "ef-pref-action", style: { width: "min(15em, 36vw)", cursor: "text", textTransform: "none" },
-        "aria-label": t("assistantName"),
+        "aria-label": t(field),
         onChange: e => setDraft(e.target.value),
-        onBlur: e => { save("assistantName", e.target.value.trim() || "PRTS"); setDraft(null); },
+        onBlur: e => { save(field, e.target.value.trim() || fallback); setDraft(null); },
         onKeyDown: e => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
         },
       }),
-      h("button", { type: "button", className: "ef-pref-action", onClick: () => save("assistantName", "PRTS") }, t("resetAssistant")));
+      h("button", { type: "button", className: "ef-pref-action", onClick: () => { setDraft(null); save(field, fallback); } }, t("resetAssistant")));
   }
 
   function SettingsPanel() {
@@ -5142,7 +5146,7 @@ function makeSettingsPanel(React, controller, t) {
         toggle("sfxEnabled", null, action("testSfx", () => controller.audio.play("complete"), !cfg.enabled || !cfg.sfxEnabled)),
         slider("sfxVolume", cfg.sfxEnabled)),
       group("mediaGroup",
-        row("assistantName", h(AssistantName, { value: cfg.assistantName }), "assistantNameDesc"),
+        row("assistantName", h(TextField, { field: "assistantName", value: cfg.assistantName, fallback: "PRTS" }), "assistantNameDesc"),
         h(MediaPicker, {
           slot: "assistantAvatar", field: "customAssistantAvatar", value: cfg.customAssistantAvatar,
           defaultPreview: "/endfield-theme/assets/img/avatar_prts.png", isAvatar: true,
@@ -5155,6 +5159,8 @@ function makeSettingsPanel(React, controller, t) {
           slot: "landingBg", field: "customLandingBg", value: cfg.customLandingBg,
           defaultPreview: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png",
         }),
+        row("customLandingTitle", h(TextField, { field: "customLandingTitle", value: cfg.customLandingTitle, fallback: "自定义场景" }), "customLandingTitleDesc"),
+        row("customLandingLabel", h(TextField, { field: "customLandingLabel", value: cfg.customLandingLabel, fallback: "CUSTOM", maxLength: 28 }), "customLandingLabelDesc"),
         h(MediaPicker, {
           slot: "avatar", field: "customAvatar", value: cfg.customAvatar,
           defaultPreview: "/endfield-theme/assets/img/avatar_operator.png",
@@ -5214,9 +5220,14 @@ function makeLanding(React, ReactDOM, controller) {
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
       cfg.customLandingBg
-        ? [{ id: "custom", title: "自定义场景", label: "CUSTOM", image: cfg.customLandingBg }, ...EF_SCENES]
+        ? [{
+            id: "custom",
+            title: cfg.customLandingTitle || "自定义场景",
+            label: cfg.customLandingLabel || "CUSTOM",
+            image: cfg.customLandingBg,
+          }, ...EF_SCENES]
         : EF_SCENES
-    ), [cfg.customLandingBg]);
+    ), [cfg.customLandingBg, cfg.customLandingTitle, cfg.customLandingLabel]);
     const prevCustomBgRef = React.useRef(cfg.customLandingBg);
     React.useEffect(() => {
       if (cfg.customLandingBg && cfg.customLandingBg !== prevCustomBgRef.current) {
@@ -5361,7 +5372,7 @@ function makeLanding(React, ReactDOM, controller) {
           "aria-label": "当前场景 " + scene.title + "，切换到" + nextScene.title },
           h("img", { src: "/endfield-theme/assets/img/login_cross_deco.png", alt: "" }),
           h("span", { className: "ef-place-copy" },
-            h("span", { className: "ef-place-en" }, "TALOS-II　/　" + scene.label),
+            h("span", { className: "ef-place-en" }, scene.label.includes("/") ? scene.label : "TALOS-II　/　" + scene.label),
             h("strong", null, scene.title)),
           h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (index + 1), h("span", null, " / 0" + scenes.length))),
         h("button", { type: "button", "data-ef-node": "Main/GameObject/Right", className: "ef-enter-watch",
@@ -6254,6 +6265,8 @@ const DEFAULT_CFG = {
   clickRipple: true,
   customWatchBg: "",
   customLandingBg: "",
+  customLandingTitle: "自定义场景",
+  customLandingLabel: "CUSTOM",
   customAvatar: "",
   assistantName: "PRTS",
   customAssistantAvatar: "",

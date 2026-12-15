@@ -30,6 +30,8 @@ const DEFAULT_CFG = {
   clickRipple: true,
   customWatchBg: "",
   customLandingBg: "",
+  customLandingTitle: "自定义场景",
+  customLandingLabel: "CUSTOM",
   customAvatar: "",
   assistantName: "PRTS",
   customAssistantAvatar: "",

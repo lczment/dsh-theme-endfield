@@ -24,9 +24,14 @@ export function makeLanding(React, ReactDOM, controller) {
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
       cfg.customLandingBg
-        ? [{ id: "custom", title: "自定义场景", label: "CUSTOM", image: cfg.customLandingBg }, ...EF_SCENES]
+        ? [{
+            id: "custom",
+            title: cfg.customLandingTitle || "自定义场景",
+            label: cfg.customLandingLabel || "CUSTOM",
+            image: cfg.customLandingBg,
+          }, ...EF_SCENES]
         : EF_SCENES
-    ), [cfg.customLandingBg]);
+    ), [cfg.customLandingBg, cfg.customLandingTitle, cfg.customLandingLabel]);
     const prevCustomBgRef = React.useRef(cfg.customLandingBg);
     React.useEffect(() => {
       if (cfg.customLandingBg && cfg.customLandingBg !== prevCustomBgRef.current) {
@@ -171,7 +176,7 @@ export function makeLanding(React, ReactDOM, controller) {
           "aria-label": "当前场景 " + scene.title + "，切换到" + nextScene.title },
           h("img", { src: "/endfield-theme/assets/img/login_cross_deco.png", alt: "" }),
           h("span", { className: "ef-place-copy" },
-            h("span", { className: "ef-place-en" }, "TALOS-II　/　" + scene.label),
+            h("span", { className: "ef-place-en" }, scene.label.includes("/") ? scene.label : "TALOS-II　/　" + scene.label),
             h("strong", null, scene.title)),
           h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (index + 1), h("span", null, " / 0" + scenes.length))),
         h("button", { type: "button", "data-ef-node": "Main/GameObject/Right", className: "ef-enter-watch",
