@@ -597,10 +597,6 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   overflow: hidden;
-  mask-image: url('/endfield-theme/assets/watch_sprites/region_map_mask.png');
-  -webkit-mask-image: url('/endfield-theme/assets/watch_sprites/region_map_mask.png');
-  mask-size: 100% 100%;
-  -webkit-mask-size: 100% 100%;
   background: #14171C;
   display: flex;
   align-items: center;
@@ -807,12 +803,12 @@ body[data-ef-enabled="1"] [role="menuitem"] {
 
 /* Synchronized GPU depth-recede on underlying DSH workspace when Watch/Settings is open */
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transition: transform 320ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 280ms ease-out;
+  transition: transform 380ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 340ms ease-out;
   transform-origin: center center;
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transform: scale(0.985);
-  opacity: 0.42;
+  transform: scale(0.955);
+  opacity: 0.24;
 }
 
 `;

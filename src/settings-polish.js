@@ -383,8 +383,8 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
 @keyframes ef-settings-plate-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from { opacity: 0; transform: scale(0.965); }
+  to { opacity: 1; transform: scale(1); }
 }
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
 .AnXs9G_panel[data-ef-watch-home] {
@@ -397,7 +397,7 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
   background: #0b1015 !important;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open="1"]:not([data-ef-watch-home]) {
-  animation: ef-settings-plate-in 200ms ease-out both;
+  animation: ef-settings-plate-in 260ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
 }
 .AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;

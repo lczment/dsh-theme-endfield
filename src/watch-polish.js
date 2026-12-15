@@ -179,9 +179,74 @@ export function buildWatchPolish() {
 .ef-ugui-banner-card {
   overflow: visible;
   display: block;
-  border-radius: 0;
+  border-radius: 5px;
+  background: linear-gradient(155deg, rgba(20, 24, 30, 0.94), rgba(11, 14, 18, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
-.ef-ugui-banner-art { border-radius: 5px; }
+.ef-ugui-banner-art { border-radius: 5px; opacity: 0.34; }
+.ef-ugui-sessions-box {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+}
+.ef-ugui-session-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f6e126;
+  letter-spacing: 0.08em;
+}
+.ef-ugui-session-btn {
+  appearance: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ebedf0;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+  border-radius: 2px;
+  text-align: left;
+  pointer-events: auto;
+}
+.ef-ugui-session-btn:is(:hover, :focus-visible) {
+  background: rgba(255, 255, 255, 0.14);
+  border-left-color: #f6e126;
+}
+.ef-ugui-session-btn.active {
+  background: rgba(246, 225, 38, 0.14);
+  border-left-color: #f6e126;
+  color: #ffffff;
+  font-weight: 700;
+}
+.ef-ugui-session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ef-ugui-session-time {
+  font-family: 'EF-Orbitron', monospace;
+  font-size: 11px;
+  color: rgba(235, 237, 240, 0.65);
+  flex: none;
+}
 .ef-ugui-banner-tabs {
   position: absolute;
   left: 0;

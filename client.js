@@ -1578,10 +1578,6 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   transform: translate(-50%, -50%);
   border-radius: 50%;
   overflow: hidden;
-  mask-image: url('/endfield-theme/assets/watch_sprites/region_map_mask.png');
-  -webkit-mask-image: url('/endfield-theme/assets/watch_sprites/region_map_mask.png');
-  mask-size: 100% 100%;
-  -webkit-mask-size: 100% 100%;
   background: #14171C;
   display: flex;
   align-items: center;
@@ -1788,12 +1784,12 @@ body[data-ef-enabled="1"] [role="menuitem"] {
 
 /* Synchronized GPU depth-recede on underlying DSH workspace when Watch/Settings is open */
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transition: transform 320ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 280ms ease-out;
+  transition: transform 380ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 340ms ease-out;
   transform-origin: center center;
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transform: scale(0.985);
-  opacity: 0.42;
+  transform: scale(0.955);
+  opacity: 0.24;
 }
 
 `;
@@ -2303,6 +2299,26 @@ function readConversationTitle() {
   return txt && txt.length <= 32 ? txt : "PRTS 枢纽终端";
 }
 
+function readRecentSessions() {
+  if (typeof document === "undefined") return [];
+  const rows = Array.from(document.querySelectorAll(".wnFoaW_sessionRow"));
+  return rows.slice(0, 3).map((row, idx) => {
+    const timeEl = row.querySelector(".wnFoaW_time");
+    const timeText = timeEl ? (timeEl.textContent || "").trim() : "";
+    let title = (row.textContent || "").trim();
+    if (timeText && title.endsWith(timeText)) {
+      title = title.slice(0, -timeText.length).trim();
+    }
+    return {
+      index: idx,
+      title: title || ("会话 " + (idx + 1)),
+      time: timeText,
+      active: row.classList.contains("wnFoaW_selected") || row.getAttribute("aria-current") === "true",
+      el: row,
+    };
+  });
+}
+
 function resolveSettingIconUrl(label, idx) {
   const s = (label || "").toLowerCase();
   if (s.includes("终末地") || s.includes("endfield")) {
@@ -2526,9 +2542,9 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
               el.animate(
                 [
                   { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
-                  { opacity: 0, transform: "translate3d(0, 10px, 0) scale(0.992)" },
+                  { opacity: 0, transform: "translate3d(0, 14px, 0) scale(0.96)" },
                 ],
-                { duration: 180, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+                { duration: 220, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
               ),
             );
           } catch {}
@@ -2537,7 +2553,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       transitionTimerRef.current = window.setTimeout(() => {
         clearExitTransition();
         setHome(true);
-      }, 190);
+      }, 220);
     }, [home, cfg.motion, panel, clearExitTransition]);
 
     const close = React.useCallback(() => {
@@ -2685,7 +2701,6 @@ function warmWatchTextures() {
     "/endfield-theme/assets/watch_sprites/ui_out_ring.png",
     "/endfield-theme/assets/watch_sprites/watch_deco_ring.png",
     "/endfield-theme/assets/watch_sprites/business_card_topic_normal_1.png",
-    "/endfield-theme/assets/watch_sprites/new_journey.png",
     "/endfield-theme/assets/img/common_deco_contour.png",
   ];
   const next = () => {
@@ -2839,10 +2854,12 @@ function makeWatchHubOverlay(React, controller) {
     const [opName, setOpName] = React.useState("管理员");
     const [opAvatar, setOpAvatar] = React.useState("");
     const [avatarFailed, setAvatarFailed] = React.useState(false);
+    const [recentSessions, setRecentSessions] = React.useState([]);
     const stageRef = React.useRef(null);
     const backdropRef = React.useRef(null);
     const bgImgRef = React.useRef(null);
     const backdropAnimsRef = React.useRef([]);
+    const openRafRef = React.useRef(null);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
     const closeTimerRef = React.useRef(null);
@@ -2869,6 +2886,10 @@ function makeWatchHubOverlay(React, controller) {
     }, []);
 
     const stopPlayback = React.useCallback(() => {
+      if (openRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(openRafRef.current);
+        openRafRef.current = null;
+      }
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
       const stop = stopAnimRef.current;
@@ -2893,13 +2914,25 @@ function makeWatchHubOverlay(React, controller) {
       const finishClose = () => {
         if (!closingRef.current) return;
         closingRef.current = false;
-        stopPlayback();
+        if (closeTimerRef.current !== null) {
+          window.clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
         if (!keepBridge) {
+          // Hide the overlay synchronously BEFORE unmounting or clearing state,
+          // and never cancel fill:"forwards" watch_out WAAPI effects while still painted!
+          if (dialogRef.current) {
+            dialogRef.current.style.opacity = "0";
+            dialogRef.current.style.visibility = "hidden";
+            dialogRef.current.style.pointerEvents = "none";
+          }
           mountedRef.current = false;
           setMounted(false);
           closeRef.current();
           if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
           focusRef.current = null;
+        } else {
+          stopPlayback();
         }
         if (typeof afterFn === "function") afterFn();
       };
@@ -2907,7 +2940,7 @@ function makeWatchHubOverlay(React, controller) {
         finishClose();
         return;
       }
-      const outMs = Math.round(300 / speed);
+      const outMs = Math.round(340 / speed);
       if (backdropRef.current?.animate) {
         try {
           backdropAnimsRef.current.push(
@@ -2922,7 +2955,7 @@ function makeWatchHubOverlay(React, controller) {
         try {
           backdropAnimsRef.current.push(
             bgImgRef.current.animate(
-              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.03) translateZ(0)" }],
+              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.07) translateZ(0)" }],
               { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
             ),
           );
@@ -2946,6 +2979,7 @@ function makeWatchHubOverlay(React, controller) {
       if (!mountedRef.current && !onSection) focusRef.current = document.activeElement;
       setMounted(true);
       setPanels(readSidebarPanels());
+      setRecentSessions(readRecentSessions());
       setConvoTitle(readConversationTitle());
       const prof = readOperatorProfile();
       setOpName(prof.name);
@@ -2995,42 +3029,59 @@ function makeWatchHubOverlay(React, controller) {
       return () => dialog.removeEventListener("ef-request-close", close);
     }, [mounted, requestClose]);
 
-    // Start the original clip before paint to avoid a flash of the resting
-    // pose. Resizing, the clock, sound and palette changes do not restart it.
+    // Decouple 351-node React mount from watch_in01 frame 0 so the entrance runs
+    // on an idle main thread with zero frame drop.
     useWatchLayout(() => {
-      if (!mounted || !open || !scene || !stageRef.current || prefersStill || closingRef.current) return;
-      if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
+      if (!mounted || !open || !scene || !stageRef.current || closingRef.current) return;
+      const dialog = dialogRef.current;
+      if (dialog) {
+        dialog.style.visibility = "";
+        dialog.style.pointerEvents = "";
+      }
+      if (prefersStill) {
+        if (dialog) dialog.style.opacity = "1";
+        if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
+        return;
+      }
+      if (dialog) dialog.style.opacity = "0";
       let active = true;
-      cancelBackdropAnims();
-      if (backdropRef.current?.animate) {
-        try {
-          backdropAnimsRef.current.push(
-            backdropRef.current.animate(
-              [{ opacity: 0 }, { opacity: 1 }],
-              { duration: 280, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
-            ),
-          );
-        } catch {}
-      }
-      if (bgImgRef.current?.animate) {
-        try {
-          backdropAnimsRef.current.push(
-            bgImgRef.current.animate(
-              [{ opacity: 0.2, transform: "scale(1.045) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-              { duration: 440, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
-            ),
-          );
-        } catch {}
-      }
-      stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
-        baseline: "end",
-        onComplete: () => {
-          if (!active || closingRef.current || !stageRef.current) return;
-          stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_loop", {
-            loop: true, baseline: "start",
-          });
-        },
-      });
+      const launch = () => {
+        openRafRef.current = null;
+        if (!active || closingRef.current || !stageRef.current) return;
+        if (dialog) dialog.style.opacity = "1";
+        if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
+        cancelBackdropAnims();
+        if (backdropRef.current?.animate) {
+          try {
+            backdropAnimsRef.current.push(
+              backdropRef.current.animate(
+                [{ opacity: 0 }, { opacity: 1 }],
+                { duration: 380, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+              ),
+            );
+          } catch {}
+        }
+        if (bgImgRef.current?.animate) {
+          try {
+            backdropAnimsRef.current.push(
+              bgImgRef.current.animate(
+                [{ opacity: 0.15, transform: "scale(1.10) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+                { duration: 520, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+              ),
+            );
+          } catch {}
+        }
+        stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
+          baseline: "end",
+          onComplete: () => {
+            if (!active || closingRef.current || !stageRef.current) return;
+            stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_loop", {
+              loop: true, baseline: "start",
+            });
+          },
+        });
+      };
+      openRafRef.current = typeof requestAnimationFrame === "function" ? requestAnimationFrame(launch) : (launch(), null);
       return () => {
         active = false;
         if (!closingRef.current) stopPlayback();
@@ -3184,9 +3235,13 @@ function makeWatchHubOverlay(React, controller) {
         },
         "Content/WatchNode/canvas_watch/MiddleDecoNode/YellowRingNode/YellowRing": {
           spriteOverride: "ui_mid_ring.png",
+          noMaskTint: true,
+          imgFilter: "sepia(1) saturate(6) hue-rotate(-5deg)",
         },
         "Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode/Mid_Blue": {
           spriteOverride: "watch_deco_ring.png",
+          noMaskTint: true,
+          imgFilter: "sepia(1) saturate(4) hue-rotate(155deg)",
         },
         "Content/WatchNode/canvas_watch/MiddleDecoNode/MiddleRing01": { mirrorPlane: true },
         "Content/WatchNode/canvas_watch/HudBgShdow": { hideSelfImage: true },
@@ -3283,10 +3338,47 @@ function makeWatchHubOverlay(React, controller) {
         },
         "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode/BannerList": {
           customOverlay: h("div", { className: "ef-ugui-banner-card" },
-            h("img", {
-              src: cfg.customWatchBanner || "/endfield-theme/assets/watch_sprites/new_journey.png",
+            cfg.customWatchBanner && h("img", {
+              src: cfg.customWatchBanner,
               alt: "", className: "ef-ugui-banner-art",
             }),
+            h("div", { className: "ef-ugui-sessions-box" },
+              h("div", { className: "ef-ugui-session-hdr" },
+                h("span", null, "近期会话"),
+                h("span", null, recentSessions.length ? String(recentSessions.length) : "0"),
+              ),
+              ...(recentSessions.length > 0
+                ? recentSessions.map((sess) =>
+                    h("button", {
+                      key: `rs-${sess.index}-${sess.title}`,
+                      type: "button",
+                      className: sess.active ? "ef-ugui-session-btn active" : "ef-ugui-session-btn",
+                      onClick: () => requestClose(() => runAfterClose(() => {
+                        const liveRow = sess.el?.isConnected
+                          ? sess.el
+                          : (readRecentSessions().find((r) => r.title === sess.title || r.index === sess.index)?.el || null);
+                        if (liveRow instanceof HTMLElement) liveRow.click();
+                      })),
+                    },
+                      h("span", { className: "ef-ugui-session-title" }, sess.title),
+                      sess.time && h("span", { className: "ef-ugui-session-time" }, sess.time),
+                    ),
+                  )
+                : [
+                    h("button", {
+                      key: "rs-new",
+                      type: "button",
+                      className: "ef-ugui-session-btn active",
+                      onClick: triggerNewSession,
+                    }, h("span", { className: "ef-ugui-session-title" }, "+ 发起新会话")),
+                    h("button", {
+                      key: "rs-theme",
+                      type: "button",
+                      className: "ef-ugui-session-btn",
+                      onClick: () => openWatchSettings("终末地主题"),
+                    }, h("span", { className: "ef-ugui-session-title" }, "终末地主题设置")),
+                  ]),
+            ),
             h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle },
               ...["panels", "settings"].map((mode) => h("button", {
                 key: mode, type: "button", "aria-pressed": rightMode === mode,
@@ -3327,7 +3419,6 @@ function makeWatchHubOverlay(React, controller) {
       }
       for (const [group, btn] of [["TechtreeNode", "TechtreeBtn"], ["ReportNode", "ReportBtn"]]) {
         const base = "Content/WatchNode/canvas_watch/HudBgShdow/" + group + "/" + btn + "/Icon/";
-        b[base.slice(0, -1)] = { reinforceMask: true };
         b[base + "Light"] = { className: "ef-ugui-factory-light" };
         b[base + "IconShadow/" + (btn === "TechtreeBtn" ? "Icon " : "Icon")] = { colorOverride: [0.10, 0.10, 0.10, 1] };
       }
@@ -3382,7 +3473,7 @@ function makeWatchHubOverlay(React, controller) {
       }
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
-    }, [scene, sections, panels, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
+    }, [scene, sections, panels, recentSessions, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
         cfg.customAvatar, cfg.customWatchBanner, opName, opAvatar, avatarFailed, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, selectRightMode]);
 
@@ -4406,8 +4497,8 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
 @keyframes ef-settings-plate-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from { opacity: 0; transform: scale(0.965); }
+  to { opacity: 1; transform: scale(1); }
 }
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
 .AnXs9G_panel[data-ef-watch-home] {
@@ -4420,7 +4511,7 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
   background: #0b1015 !important;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open="1"]:not([data-ef-watch-home]) {
-  animation: ef-settings-plate-in 200ms ease-out both;
+  animation: ef-settings-plate-in 260ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
 }
 .AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;
@@ -4628,9 +4719,74 @@ function buildWatchPolish() {
 .ef-ugui-banner-card {
   overflow: visible;
   display: block;
-  border-radius: 0;
+  border-radius: 5px;
+  background: linear-gradient(155deg, rgba(20, 24, 30, 0.94), rgba(11, 14, 18, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
-.ef-ugui-banner-art { border-radius: 5px; }
+.ef-ugui-banner-art { border-radius: 5px; opacity: 0.34; }
+.ef-ugui-sessions-box {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+}
+.ef-ugui-session-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f6e126;
+  letter-spacing: 0.08em;
+}
+.ef-ugui-session-btn {
+  appearance: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ebedf0;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+  border-radius: 2px;
+  text-align: left;
+  pointer-events: auto;
+}
+.ef-ugui-session-btn:is(:hover, :focus-visible) {
+  background: rgba(255, 255, 255, 0.14);
+  border-left-color: #f6e126;
+}
+.ef-ugui-session-btn.active {
+  background: rgba(246, 225, 38, 0.14);
+  border-left-color: #f6e126;
+  color: #ffffff;
+  font-weight: 700;
+}
+.ef-ugui-session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ef-ugui-session-time {
+  font-family: 'EF-Orbitron', monospace;
+  font-size: 11px;
+  color: rgba(235, 237, 240, 0.65);
+  flex: none;
+}
 .ef-ugui-banner-tabs {
   position: absolute;
   left: 0;
