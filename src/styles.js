@@ -310,16 +310,16 @@ body[data-ef-scheme=light] .ef-scenery {
   z-index: 0;
   will-change: opacity, transform;
 }
-.ef-landscape-prev { opacity: 1; }
+.ef-landscape-prev { opacity: 1; z-index: 0; }
 .ef-landscape[data-ready] { opacity: 1; }
-body:not([data-ef-motion=reduced]) .ef-landscape { transition: opacity .28s ease-out; }
+body:not([data-ef-motion=reduced]) .ef-landscape:not(.ef-landscape-switching) { transition: opacity .28s ease-out; }
 .ef-title-art {
   position: absolute; top: 7.8%; left: 5.6%; width: clamp(150px, 25%, 410px); height: auto;
   z-index: 1;
 }
 body[data-ef-scheme=dark] .ef-title-art { filter: brightness(0) invert(1); }
-.ef-scenery[data-scene=wuling] .ef-landscape { object-position: center 46%; }
-.ef-scenery[data-scene=valley] .ef-landscape { object-position: center 38%; }
+.ef-landscape[data-scene=wuling] { object-position: center 46%; }
+.ef-landscape[data-scene=valley] { object-position: center 38%; }
 body[data-ef-scheme=dark] .ef-scenery:not([data-scene=dijiang]) { --ef-veil: rgba(8,12,17,.85); }
 body[data-ef-scheme=light] .ef-scenery[data-scene=dijiang] { --ef-veil: rgba(245,245,245,.94); }
 @container (max-height: 590px) {
@@ -451,12 +451,13 @@ body:has(.AnXs9G_overlay) > .ef-boot-overlay { z-index: 1001; }
 body[data-ef-enabled="1"] .ef-hero-emblem button:focus-visible,
 body[data-ef-enabled="1"] .ef-hud-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 body[data-ef-enabled="1"] [data-chat-group-part="response"] .xMeOpW_root::before {
-  content: "PRTS";
+  content: var(--ef-assistant-name, "PRTS");
+  max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
   display: flex; align-items: center; align-self: flex-start;
   min-height: 32px; padding: 0 95px 0 42px; margin-bottom: 9px;
   color: var(--ef-text); letter-spacing: .1em;
   font: 700 14px 'EF-Bender', sans-serif;
-  background: url('/endfield-theme/assets/img/avatar_prts.png') left center / 32px 32px no-repeat,
+  background: var(--ef-assistant-avatar, url('/endfield-theme/assets/img/avatar_prts.png')) left center / 32px 32px no-repeat,
     url('/endfield-theme/assets/img/banner_deco02.png') right center / 78px auto no-repeat;
 }
 body[data-ef-scheme=dark] [data-chat-group-part=response] .xMeOpW_root[data-streaming]::before { color: var(--ef-yellow); }
@@ -472,17 +473,51 @@ body[data-ef-enabled="1"] .an3WzG_root[data-phase=active] .an3WzG_composerSeat {
   background: linear-gradient(transparent, var(--ef-surface-base) 32px);
 }
 body[data-ef-enabled="1"] .GRgSLq_row { border-top: 1px solid var(--ef-border); padding-top: 6px; }
-body[data-ef-enabled="1"] .ef-quick-toggle {
-  background: transparent; color: var(--ef-text); border: 0; border-radius: 3px;
-}
 .ef-quick-toggle {
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: 26px; height: 27px; padding: 0 6px; font: inherit; font-size: 12px;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: none;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.14));
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, inherit);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
-.ef-quick-toggle:hover { background: var(--dsw-alias-interactive-bg-hover) !important; }
+.ef-quick-toggle[data-wide="0"] {
+  width: 36px;
+  padding: 0;
+  gap: 0;
+}
+.ef-quick-toggle:hover {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+body[data-ef-enabled="1"] .ef-quick-toggle {
+  background: transparent;
+  color: var(--ef-text);
+  border: 1px solid var(--ef-border-strong);
+  border-radius: 3px;
+}
 .ef-quick-dot {
-  height: 16px; width: 17px; display: inline-block; background-color: currentColor;
+  flex: none;
+  height: 15px;
+  width: 16px;
+  display: inline-block;
+  background-color: currentColor;
   mask: url('/endfield-theme/assets/img/login_endfield_logo.png') center / contain no-repeat;
+  -webkit-mask: url('/endfield-theme/assets/img/login_endfield_logo.png') center / contain no-repeat;
 }
 body[data-ef-scheme=dark] .ef-quick-toggle[data-active="1"] .ef-quick-dot { background: var(--ef-yellow); }
 @media(max-width:980px) {
@@ -585,68 +620,6 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   white-space: pre-wrap;
   overflow: hidden;
   pointer-events: none;
-}
-
-/* Official Circular Map Backdrop + Game region_map_mask.png */
-.ef-ugui-center-map {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 720px;
-  height: 720px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  overflow: hidden;
-  background: #14171C;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-.ef-ugui-map-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.48;
-  filter: brightness(0.65) contrast(1.1);
-}
-.ef-ugui-map-ring {
-  position: absolute;
-  inset: 42px;
-  width: calc(100% - 84px);
-  height: calc(100% - 84px);
-  object-fit: contain;
-  opacity: 0.36;
-}
-.ef-ugui-map-center {
-  position: relative;
-  z-index: 2;
-  text-align: center;
-  margin-top: 16px;
-}
-.ef-ugui-map-title {
-  font-family: 'EF-HarmonyOS', sans-serif;
-  font-size: 24px;
-  font-weight: 700;
-  color: #FFFFFF;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
-  max-width: 360px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ef-ugui-map-badge {
-  display: inline-block;
-  margin-top: 8px;
-  padding: 4px 14px;
-  background: rgba(14, 16, 20, 0.88);
-  border: 1px solid rgba(242, 223, 34, 0.45);
-  border-radius: 3px;
-  font-family: 'EF-HarmonyOS', sans-serif;
-  font-size: 16px;
-  color: #EAECEF;
 }
 
 /* Official Operator Business Card inside PlayInfoPosNode (492x164) */

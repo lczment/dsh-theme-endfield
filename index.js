@@ -38,6 +38,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   customLandingBg: "",
   customWatchBanner: "",
   customAvatar: "",
+  assistantName: "PRTS",
+  customAssistantAvatar: "",
 });
 
 const PRESETS = new Set(["follow", "light", "dark"]);
@@ -50,6 +52,7 @@ const MEDIA_SLOT_TO_KEY = Object.freeze({
   landingBg: "customLandingBg",
   watchBanner: "customWatchBanner",
   avatar: "customAvatar",
+  assistantAvatar: "customAssistantAvatar",
 });
 const ALLOWED_MEDIA_SLOTS = new Set(Object.keys(MEDIA_SLOT_TO_KEY));
 
@@ -120,6 +123,8 @@ export function sanitizeConfig(raw) {
     customLandingBg: sanitizeMediaUrl(src.customLandingBg),
     customWatchBanner: sanitizeMediaUrl(src.customWatchBanner),
     customAvatar: sanitizeMediaUrl(src.customAvatar),
+    assistantName: typeof src.assistantName === "string" ? src.assistantName.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 24) || "PRTS" : "PRTS",
+    customAssistantAvatar: sanitizeMediaUrl(src.customAssistantAvatar),
   };
 }
 

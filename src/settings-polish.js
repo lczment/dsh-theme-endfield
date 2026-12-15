@@ -150,13 +150,15 @@ body[data-ef-fonts="full"] .ef-gs-sidebar-foot button:first-child {
 }
 .ef-gs-top-header {
   order: -1;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   gap: clamp(16px, 2.8vw, 44px);
   align-items: center;
 }
 .ef-gs-title-text {
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
   color: var(--ef-text);
   font-size: clamp(19px, 1.6vw, 28px);
@@ -179,6 +181,7 @@ body[data-ef-fonts="full"] .ef-gs-loadbar, body[data-ef-fonts="full"] .ef-pref-l
   font-family: 'EF-Bender', monospace;
   font-weight: 700;
 }
+.ef-gs-loadbar > span { flex: 0 0 1.4em; text-align: center; }
 .ef-gs-loadbar span:first-child { color: var(--ef-text); }
 .ef-gs-loadbar-track {
   flex: 1;
@@ -385,28 +388,18 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 }
 
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
-@keyframes ef-settings-plate-in {
-  from { opacity: 0; transform: scale(0.965); }
-  to { opacity: 1; transform: scale(1); }
-}
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
-.AnXs9G_panel[data-ef-watch-home] {
+.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) {
   background: transparent !important;
 }
-.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]) > .AnXs9G_mask {
+.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]:not([data-ef-mixing])) > .AnXs9G_mask {
   background: transparent !important;
 }
-.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-bridge-dark="1"], [data-ef-settings-exit="1"]) > .AnXs9G_mask {
-  background: #0b1015 !important;
-}
-body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open="1"]:not([data-ef-watch-home]) {
-  animation: ef-settings-plate-in 340ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
-}
-.AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
+.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
-.AnXs9G_panel[data-ef-watch-home] > .ef-wpc-overlay {
+.AnXs9G_panel[data-ef-radial-open="1"] > .ef-wpc-overlay {
   position: absolute; inset: 0; z-index: 2;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.ef-pref-row,.ef-pref-options button,.ef-pref-switch button,.AnXs9G_navCell,.ef-hud-btn,.wtg9ga_panelRow,.wnFoaW_sessionRow,.GRgSLq_primary,.an3WzG_tab,.ef-ugui-btab,.ef-enter-watch) {

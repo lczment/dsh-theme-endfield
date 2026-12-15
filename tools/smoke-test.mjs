@@ -9,6 +9,8 @@ import {
   quatToDegZ,
   unwrapAngleSequence,
 } from "../src/anim-player.js";
+import { readWatchSessions, openWatchSession } from "../src/watch-map.js";
+import { projectWatchTerrain, projectWatchGlobe, watchOrbitView, WATCH_ORBIT_END } from "../src/terrain-engine.js";
 import { computeUnityRect } from "../src/ugui-renderer.js";
 
 const __dirname = resolve(fileURLToPath(import.meta.url), "..");
@@ -254,6 +256,15 @@ async function testHostAndAssets(assetUrls) {
     const del = await callUrl("DELETE", "/endfield-theme/media?slot=watchBg");
     assert.equal(del.statusCode, 200, "media delete must return 200");
     assert.equal(JSON.parse(del.body.toString("utf8")).config.customWatchBg, "", "delete must clear customWatchBg");
+    await callUrl("POST", "/endfield-theme/config", JSON.stringify({ assistantName: "  雾音助手  " }));
+    const assistant = JSON.parse((await callUrl("POST", "/endfield-theme/media?slot=assistantAvatar", fakePng, { "content-type": "image/png" })).body);
+    assert.equal(assistant.config.assistantName, "雾音助手");
+    assert.ok(assistant.url.startsWith("/endfield-theme/media/assistantAvatar.png"));
+    assert.equal(assistant.config.customAssistantAvatar, assistant.url);
+    assert.equal(assistant.config.customAvatar, "");
+    const cleared = JSON.parse((await callUrl("DELETE", "/endfield-theme/media?slot=assistantAvatar")).body);
+    assert.equal(cleared.config.customAssistantAvatar, "");
+    assert.equal(cleared.config.assistantName, "雾音助手");
     const afterDel = await callUrl("GET", upJson.url);
     assert.equal(afterDel.statusCode, 404, "deleted media must return 404");
 
@@ -608,7 +619,12 @@ async function testRealCordisActivation() {
     const errors = [];
     ctx.on("internal/error", (e) => errors.push(e));
     for (const s of services) ctx.plugin(s);
-    if (withShortcuts) ctx.plugin(shortcuts);
+    if (withShortcuts) {
+      ctx.plugin(shortcuts);
+      ctx.plugin(makeService("uiWorkspace", { openSession() {} }));
+      ctx.plugin(makeService("sessions", { list: { getSnapshot: () => ({}) } }));
+      ctx.plugin(makeService("workspaces", { list: { getSnapshot: () => ({}) } }));
+    }
     const plugin = loaded.factory((id) => (id === "react" ? React : ReactDOM));
     const fiber = ctx.plugin(plugin);
     await new Promise((r) => setTimeout(r, 50));
@@ -618,6 +634,49 @@ async function testRealCordisActivation() {
   console.log("Real Cordis activation test PASSED (with and without shortcuts service)");
 }
 
+function checkWatchMap() {
+  const sidebar = { querySelectorAll: () => [] };
+  const ids = Array.from({ length: 12 }, (_, i) => "id-" + i);
+  const byId = Object.fromEntries(ids.map((id,i) => [id, { id, title: "同名", updatedAt: i, blank: i === 11 }]));
+  const archivedSessionIds = ["id-10"];
+  const opened = [];
+  const services = {
+    sessions: { list: { getSnapshot: () => ({ phase: "ready", ids, byId }) } },
+    workspaces: { list: { getSnapshot: () => ({ phase: "ready", archivedSessionIds }) } },
+    uiWorkspace: { selection: { getSnapshot: () => ({ sessionId: "id-0" }) }, openSession: id => opened.push(id) },
+  };
+  const rows = readWatchSessions(services, sidebar);
+  assert.deepEqual(rows.map(r => r.id), [9,8,7,6,5,4,0].map(i => "id-" + i));
+  assert.equal(rows[6].active, true);
+  const home = { yaw: -.12, tilt: .88, zoom: 1, focusX: 0, focusZ: 0, rise: 1 };
+  for (const site of rows) {
+    const [x,y] = projectWatchTerrain(site.x, site.z, home);
+    assert.ok(Math.hypot(x-.5,y-.5) < .458, "home view must expose all session pins");
+  }
+  const at = distance => watchOrbitView({ ...home, distance, longitude:0, latitude:0 });
+  const orbit = at(WATCH_ORBIT_END);
+  assert.ok(orbit.r > .65 && orbit.r < .9 && orbit.signals === 0 && orbit.cover === 1);
+  for (const { x, z } of rows) {
+    const [px,py] = projectWatchTerrain(x,z,orbit);
+    const [gx,gy,depth] = projectWatchGlobe(x,z,orbit);
+    assert.ok(depth>0 && Math.hypot(px-gx,py-gy)<1e-6, "locator must register with the terrain");
+    assert.ok(projectWatchGlobe(x,z,{ ...orbit, lon:Math.PI })[2]<0);
+    assert.deepEqual(projectWatchTerrain(x,z,at(0)), projectWatchTerrain(x,z,home));
+  }
+  for (let d=1; d<=WATCH_ORBIT_END; d++) {
+    const before = at(d-1), after = at(d);
+    assert.ok(after.zoom < before.zoom && after.cover >= before.cover && after.signals <= before.signals);
+    assert.ok(Math.abs(after.cover-before.cover)<.005 && Math.abs(after.signals-before.signals)<.008);
+  }
+  openWatchSession(services, rows[1].id);
+  archivedSessionIds.push(rows[0].id);
+  openWatchSession(services, rows[0].id);
+  assert.deepEqual(opened, ["id-8"]);
+  assert.deepEqual(readWatchSessions(null, sidebar), []);
+  console.log("Watch session navigation, archive exclusion and projection PASSED");
+}
+
+checkWatchMap();
 const assetUrls = testClient();
 testUguiRectMath();
 testAnimPlayerCleanup();

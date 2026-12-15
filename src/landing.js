@@ -19,6 +19,7 @@ export function makeLanding(React, ReactDOM, controller) {
     const anchor = React.useRef(null);
     const scenery = React.useRef(null);
     const imgRef = React.useRef(null);
+    const prevImgRef = React.useRef(null);
     const pending = React.useRef(null);
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
@@ -38,7 +39,7 @@ export function makeLanding(React, ReactDOM, controller) {
     const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
     const scene = scenes[index];
     const nextScene = scenes[(index + 1) % scenes.length];
-    const [prevImage, setPrevImage] = React.useState("");
+    const [prevScene, setPrevScene] = React.useState(null);
     const fadeTimerRef = React.useRef(null);
     React.useEffect(() => controller.subscribe(setCfg), []);
     useLayout(() => {
@@ -61,49 +62,107 @@ export function makeLanding(React, ReactDOM, controller) {
       return controller.anim.playClip(scenery.current, "prts_in", { baseline: "end" });
     }, [live, pane, cfg.motion]);
     useLayout(() => {
-      if (!live || !pane || cfg.motion === "reduced" || !imgRef.current?.animate) return;
-      const anim = imgRef.current.animate(
-        [{ opacity: 0, transform: "scale(1.03) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-        { duration: 380, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+      if (!live || !pane || !prevScene) return;
+      if (cfg.motion === "reduced" || !imgRef.current?.animate) {
+        setPrevScene(null);
+        return;
+      }
+      const duration = 420;
+      const easing = "cubic-bezier(0.16, 0.88, 0.24, 1)";
+      const incoming = imgRef.current.animate(
+        [
+          { opacity: 0, transform: "translate3d(18px, 0, 0) scale(1.03) translateZ(0)" },
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
+        ],
+        { duration, easing, fill: "both" },
       );
-      return () => anim.cancel();
-    }, [scene.image, live, pane, cfg.motion]);
+      const outgoing = prevImgRef.current?.animate?.(
+        [
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
+          { opacity: 0, transform: "translate3d(-12px, 0, 0) scale(1.015) translateZ(0)" },
+        ],
+        { duration, easing, fill: "both" },
+      );
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        imgRef.current?.setAttribute("data-ready", "1");
+        if (fadeTimerRef.current !== null) {
+          window.clearTimeout(fadeTimerRef.current);
+          fadeTimerRef.current = null;
+        }
+        setPrevScene(null);
+      };
+      incoming.onfinish = finish;
+      fadeTimerRef.current = window.setTimeout(finish, duration + 60);
+      return () => {
+        done = true;
+        if (fadeTimerRef.current !== null) {
+          window.clearTimeout(fadeTimerRef.current);
+          fadeTimerRef.current = null;
+        }
+        incoming.onfinish = null;
+        incoming.cancel();
+        outgoing?.cancel?.();
+      };
+    }, [scene.image, prevScene, live, pane, cfg.motion]);
     React.useEffect(() => () => {
       pending.current = null;
-      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
-    }, [live, index]);
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+    }, []);
 
     // Keep the visible plate until the *requested* replacement has decoded.
     // A rapid double-click cannot enqueue a second multi-megabyte decode.
     const switchScene = async () => {
       if (pending.current) return;
+      const target = nextScene;
+      const from = scene;
       const img = new Image();
       pending.current = img;
       img.decoding = "async";
-      img.src = nextScene.image;
+      img.src = target.image;
       try { await img.decode(); } catch {
         if (pending.current === img) pending.current = null;
         return;
       }
       if (pending.current !== img) return;
       pending.current = null;
-      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
-      setPrevImage(scene.image);
-      select(nextScene.id);
-      try { localStorage.setItem("ef-landing-scene", nextScene.id); } catch {}
-      fadeTimerRef.current = window.setTimeout(() => {
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
         fadeTimerRef.current = null;
-        setPrevImage("");
-      }, 400);
+      }
+      setPrevScene({ id: from.id, image: from.image });
+      select(target.id);
+      try { localStorage.setItem("ef-landing-scene", target.id); } catch {}
     };
 
     if (!live) return null;
     return h(React.Fragment, null,
       pane && ReactDOM.createPortal(
         h("div", { className: "ef-scenery", ref: scenery, "data-scene": scene.id, "aria-hidden": true },
-          prevImage && h("img", { className: "ef-landscape ef-landscape-prev", alt: "", src: prevImage, decoding: "async" }),
-          h("img", { key: scene.image, ref: imgRef, className: "ef-landscape", alt: "", src: scene.image,
-            decoding: "async", onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1") }),
+          prevScene && h("img", {
+            key: "prev-" + prevScene.image,
+            ref: prevImgRef,
+            className: "ef-landscape ef-landscape-prev ef-landscape-switching",
+            "data-scene": prevScene.id,
+            alt: "",
+            src: prevScene.image,
+            decoding: "async",
+          }),
+          h("img", {
+            key: scene.image,
+            ref: imgRef,
+            className: prevScene ? "ef-landscape ef-landscape-switching" : "ef-landscape",
+            "data-scene": scene.id,
+            alt: "",
+            src: scene.image,
+            decoding: "async",
+            onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1"),
+          }),
           h("img", { className: "ef-title-art", "data-ef-node": "Main/PRTSBase/Top", alt: "", src: "/endfield-theme/assets/img/login_logo01.png" })
         ), pane),
       h("span", { className: "ef-hero-emblem", ref: anchor },

@@ -84,7 +84,14 @@ export function buildWatchPolish() {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ef-ugui-tile-label .ef-ugui-text { letter-spacing: -.02em; }
+.ef-ugui-tile-label .ef-ugui-text, .ef-ugui-card-label .ef-ugui-text {
+  letter-spacing: 0; line-height: 1.15;
+  align-items: center !important; justify-content: center !important; text-align: center !important;
+}
+.ef-ugui-tile-label .ef-ugui-text > span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; overflow-wrap: anywhere; max-height: 100%;
+}
 .ef-ugui-tile > [data-ef-node$="/Btn"] > .ef-ugui-img { opacity: .9 !important; }
 .ef-ugui-factory-light { opacity: .23; }
 .ef-ugui-clickable:is(:hover,:focus-visible) .ef-ugui-factory-light { opacity: .9; }
@@ -96,58 +103,151 @@ export function buildWatchPolish() {
 }
 .ef-ugui-mirrored-plane .ef-ugui-img { transform: scaleY(-1); }
 .ef-ugui-mirrored-plane > .ef-ugui-node > .ef-ugui-img { opacity: .58; }
+/* The inner dial is offset above the Prefab's RegionRoot origin. */
 .ef-ugui-center-map {
-  width: 732px;
-  height: 732px;
-  background: radial-gradient(circle, rgba(12,17,21,.77) 0%, rgba(12,17,21,.61) 38%, rgba(12,17,21,.15) 67%);
-}
-.ef-ugui-map-bg {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: .17;
-  filter: none;
-}
-.ef-ugui-map-ring {
-  opacity: .34;
-  inset: 64px;
-  width: calc(100% - 128px);
-  height: calc(100% - 128px);
-}
-.ef-ugui-map-center {
   position: absolute;
-  top: 50%;
+  top: calc(50% - 38px);
   left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  width: 410px;
-  text-shadow: 0 2px 8px #000;
+  width: 518px;
+  height: 518px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  color: #fff;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  text-align: center;
 }
-.ef-ugui-map-badge {
-  display: block;
-  font-size: 21px;
-  letter-spacing: .1em;
-  color: #f6df27;
-  line-height: 26px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-weight: 700;
+.ef-map-field {
+  position: absolute; inset: 0; border-radius: 50%; overflow: visible;
+  isolation: isolate; pointer-events: auto; touch-action: none;
+  cursor: grab; overscroll-behavior: contain;
 }
-.ef-ugui-map-title {
-  margin: 67px auto 8px;
-  max-width: 380px;
-  font-size: 28px;
-  line-height: 1.25;
-  letter-spacing: .03em;
+/* The Prefab's alpha mask has a shorter lower lip. Center its opaque
+   footprint on the dial, leaving pins and hit targets outside the mask. */
+.ef-map-field canvas, .ef-map-field .ef-map-horizon {
+  mask: url('/endfield-theme/assets/watch_sprites/region_map_mask.png') center calc(50% + 17px) / 106% 112% no-repeat;
+}
+.ef-ugui-center-map[data-renderer="static"] .ef-map-horizon {
+  background: #162129 url('/endfield-theme/assets/img/common_deco_contour.png') center / cover;
+}
+.ef-map-field[data-drag] { cursor: grabbing; }
+.ef-map-field canvas, .ef-map-horizon {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  width: var(--ef-map-extent); height: var(--ef-map-extent); pointer-events: none;
+}
+.ef-map-horizon {
+  background: linear-gradient(180deg, rgba(5,12,15,.52), transparent 28%);
+}
+.ef-map-sites { position: absolute; inset: 0; pointer-events: none; }
+.ef-map-sites button { pointer-events: auto; }
+.ef-orbit-anchor {
+  position: absolute; left: -10px; top: -10px; width: 20px; height: 20px;
+  box-sizing: border-box; border: 2px solid #ffed46; border-radius: 50%;
+  pointer-events: none; opacity: 0; box-shadow: 0 0 0 1px #1119, inset 0 0 0 1px #1119;
+}
+.ef-orbit-anchor::after {
+  content: ""; position: absolute; inset: 4px; background: #ffe823;
+  box-shadow: 0 0 5px #2e1d08; border-radius: 50%;
+}
+.ef-map-heading {
+  position: absolute; left: 50%; top: -62px; transform: translateX(-50%);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 22px; letter-spacing: .09em;
+  background: linear-gradient(90deg, transparent, #070c12a6 24% 76%, transparent);
+  padding: 4px 46px;
+  color: #ffe638; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 1px 4px #020507;
 }
 .ef-ugui-banner-clock {
-  font-variant-numeric: tabular-nums;
-  font-size: 17px;
-  color: rgba(247,247,245,.86);
-  letter-spacing: .14em;
+  margin-left: 12px; padding-left: 12px; border-left: 1px solid #ffffff85;
+  font: 600 15px/1 'EF-Orbitron', monospace; font-variant-numeric: tabular-nums;
+  color: #fff; letter-spacing: .09em;
 }
+.ef-map-field .ef-map-pin {
+  --signal: #f6f8f7;
+  position: absolute; left: -30px; top: -54px; width: 60px; height: 70px;
+  padding: 0; border: none; appearance: none; background: transparent;
+  color: var(--signal); cursor: pointer; outline: none;
+  pointer-events: auto; touch-action: manipulation; visibility: hidden;
+}
+.ef-map-pin[data-below] { top: -16px; }
+.ef-map-pin[aria-current=true], .ef-map-pin[data-preview], .ef-map-pin:focus-visible {
+  --signal: #ffe724; z-index: 2;
+}
+.ef-map-pin[data-preview], .ef-map-pin:focus-visible { z-index: 3; }
+.ef-map-base, .ef-map-mast { position: absolute; left: 50%; pointer-events: none; }
+.ef-map-base {
+  top: 54px; width: 30px; height: 16px; transform: translate(-50%, -50%);
+  border: 2px solid currentColor; border-radius: 50%; box-shadow: 0 1px 4px #101519;
+  background: rgba(9,15,18,.55);
+}
+.ef-map-pin[data-below] .ef-map-base { top: 16px; }
+.ef-map-base::before {
+  content: ""; position: absolute; inset: 3px 7px; background: currentColor;
+  border-radius: 50%;
+}
+.ef-map-mast {
+  top: 0; height: 54px; width: 2px; transform: translateX(-50%);
+  background: currentColor; box-shadow: 0 1px 4px #000;
+}
+.ef-map-mast span {
+  display: grid; place-items: center; position: absolute; left: -18px; width: 38px; height: 28px;
+  color: #0c1518; background: var(--signal); font: 700 19px/1 'EF-Bender', monospace;
+  box-shadow: 0 2px 6px #0610199c;
+}
+.ef-map-pin[data-below] .ef-map-mast { top: 16px; }
+.ef-map-pin[data-below] .ef-map-mast span { bottom: 0; }
+.ef-map-pin:is([data-preview],:focus-visible) .ef-map-mast span {
+  outline: 2px solid var(--signal); outline-offset: 4px;
+}
+.ef-map-pin[aria-current=true] .ef-map-base::after {
+  content: ""; position: absolute; inset: -6px -10px;
+  border: 1.5px solid currentColor; border-radius: 50%;
+}
+.ef-map-readout {
+  position: absolute; top: calc(100% + 20px); left: 50%;
+  width: 470px; transform: translateX(-50%);
+  text-shadow: 0 2px 5px #050709, 0 0 12px #060b10;
+  background: linear-gradient(90deg, transparent, #0a1016a8 22% 78%, transparent);
+  padding: 6px 0 8px;
+}
+.ef-map-caption {
+  max-width: 408px; margin: auto; font-weight: 700; font-size: 26px;
+  line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.ef-map-help { font-size: 15px; color: #e2e6e7; letter-spacing: .06em; margin-top: 5px; }
+.ef-map-empty {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  color: #13191b; background: #ffe724; font-weight: 700; font-size: 21px;
+  border: none; padding: 9px 20px; cursor: pointer;
+}
+.ef-ugui-session-btn[data-preview] { background: #ffe72430; border-left-color: #ffe724; }
+.ef-map-number { color: #d1d7d7; font: 700 15px 'EF-Bender', monospace; }
+.ef-ugui-session-btn:is([data-preview],.active) .ef-map-number { color: #ffe724; }
+@media (prefers-reduced-motion: no-preference) {
+  .ef-ugui-center-map[data-deploy="waiting"] { opacity: 0; pointer-events: none; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-field {
+    animation: ef-map-deploy 680ms both cubic-bezier(.19,.78,.24,1);
+  }
+  .ef-ugui-center-map[data-deploy="running"] :is(.ef-map-heading,.ef-map-readout) {
+    animation: ef-map-pin-rise 320ms 270ms both var(--ef-ease-out);
+  }
+  body:not([data-ef-motion="reduced"]) .ef-map-mast span { transition: background-color .12s; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin {
+    animation: ef-map-pin-rise 260ms 330ms both var(--ef-ease-out);
+  }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(2n) { animation-delay: 425ms; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(3n) { animation-delay: 500ms; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin[aria-current=true] { animation-delay: 240ms; }
+  body:not([data-ef-motion="reduced"]) .ef-ugui-center-map[data-flying] {
+    animation: ef-map-away 320ms both;
+  }
+  .ef-ugui-center-map[data-flying] .ef-map-pin:not([data-preview]),
+  .ef-ugui-center-map[data-flying] .ef-map-readout { opacity: 0; transition: opacity .14s; }
+}
+@keyframes ef-map-pin-rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: none; } }
+@keyframes ef-map-deploy { from { opacity: 0; transform: scale(.68); } 52% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes ef-map-away { 0%, 48% { opacity: 1; } 100% { opacity: 0; } }
+
 .ef-ugui-operator-card {
   inset: 3px auto auto 10px;
   width: 386px;
@@ -222,6 +322,14 @@ export function buildWatchPolish() {
   flex-direction: column;
   justify-content: space-between;
   gap: 3px;
+}
+.ef-map-list {
+  display: grid; grid-auto-rows: calc((100% - 6px) / 3); gap: 3px;
+  position: relative; flex: 1 1 0; min-height: 0; min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden auto; scrollbar-width: thin;
+  scrollbar-color: #eada3c88 transparent; overscroll-behavior: contain;
+  pointer-events: auto;
 }
 .ef-ugui-session-hdr {
   display: flex;
@@ -323,8 +431,7 @@ export function buildWatchPolish() {
   .ef-ugui-op-name { font-size: 30px; }
   .ef-ugui-op-status, .ef-ugui-banner-clock { font-size: 21px; }
   .ef-ugui-btab, .ef-ugui-btab.active { font-size: 22px; }
-  .ef-ugui-map-title { font-size: 33px; }
-  .ef-ugui-map-badge { font-size: 23px; }
+  .ef-map-caption { font-size: 28px; }
 }
 `;
 }

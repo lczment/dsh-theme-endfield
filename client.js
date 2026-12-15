@@ -1291,16 +1291,16 @@ body[data-ef-scheme=light] .ef-scenery {
   z-index: 0;
   will-change: opacity, transform;
 }
-.ef-landscape-prev { opacity: 1; }
+.ef-landscape-prev { opacity: 1; z-index: 0; }
 .ef-landscape[data-ready] { opacity: 1; }
-body:not([data-ef-motion=reduced]) .ef-landscape { transition: opacity .28s ease-out; }
+body:not([data-ef-motion=reduced]) .ef-landscape:not(.ef-landscape-switching) { transition: opacity .28s ease-out; }
 .ef-title-art {
   position: absolute; top: 7.8%; left: 5.6%; width: clamp(150px, 25%, 410px); height: auto;
   z-index: 1;
 }
 body[data-ef-scheme=dark] .ef-title-art { filter: brightness(0) invert(1); }
-.ef-scenery[data-scene=wuling] .ef-landscape { object-position: center 46%; }
-.ef-scenery[data-scene=valley] .ef-landscape { object-position: center 38%; }
+.ef-landscape[data-scene=wuling] { object-position: center 46%; }
+.ef-landscape[data-scene=valley] { object-position: center 38%; }
 body[data-ef-scheme=dark] .ef-scenery:not([data-scene=dijiang]) { --ef-veil: rgba(8,12,17,.85); }
 body[data-ef-scheme=light] .ef-scenery[data-scene=dijiang] { --ef-veil: rgba(245,245,245,.94); }
 @container (max-height: 590px) {
@@ -1432,12 +1432,13 @@ body:has(.AnXs9G_overlay) > .ef-boot-overlay { z-index: 1001; }
 body[data-ef-enabled="1"] .ef-hero-emblem button:focus-visible,
 body[data-ef-enabled="1"] .ef-hud-btn:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 body[data-ef-enabled="1"] [data-chat-group-part="response"] .xMeOpW_root::before {
-  content: "PRTS";
+  content: var(--ef-assistant-name, "PRTS");
+  max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
   display: flex; align-items: center; align-self: flex-start;
   min-height: 32px; padding: 0 95px 0 42px; margin-bottom: 9px;
   color: var(--ef-text); letter-spacing: .1em;
   font: 700 14px 'EF-Bender', sans-serif;
-  background: url('/endfield-theme/assets/img/avatar_prts.png') left center / 32px 32px no-repeat,
+  background: var(--ef-assistant-avatar, url('/endfield-theme/assets/img/avatar_prts.png')) left center / 32px 32px no-repeat,
     url('/endfield-theme/assets/img/banner_deco02.png') right center / 78px auto no-repeat;
 }
 body[data-ef-scheme=dark] [data-chat-group-part=response] .xMeOpW_root[data-streaming]::before { color: var(--ef-yellow); }
@@ -1453,17 +1454,51 @@ body[data-ef-enabled="1"] .an3WzG_root[data-phase=active] .an3WzG_composerSeat {
   background: linear-gradient(transparent, var(--ef-surface-base) 32px);
 }
 body[data-ef-enabled="1"] .GRgSLq_row { border-top: 1px solid var(--ef-border); padding-top: 6px; }
-body[data-ef-enabled="1"] .ef-quick-toggle {
-  background: transparent; color: var(--ef-text); border: 0; border-radius: 3px;
-}
 .ef-quick-toggle {
-  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: 26px; height: 27px; padding: 0 6px; font: inherit; font-size: 12px;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: none;
+  gap: 7px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.14));
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, inherit);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
-.ef-quick-toggle:hover { background: var(--dsw-alias-interactive-bg-hover) !important; }
+.ef-quick-toggle[data-wide="0"] {
+  width: 36px;
+  padding: 0;
+  gap: 0;
+}
+.ef-quick-toggle:hover {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+body[data-ef-enabled="1"] .ef-quick-toggle {
+  background: transparent;
+  color: var(--ef-text);
+  border: 1px solid var(--ef-border-strong);
+  border-radius: 3px;
+}
 .ef-quick-dot {
-  height: 16px; width: 17px; display: inline-block; background-color: currentColor;
+  flex: none;
+  height: 15px;
+  width: 16px;
+  display: inline-block;
+  background-color: currentColor;
   mask: url('/endfield-theme/assets/img/login_endfield_logo.png') center / contain no-repeat;
+  -webkit-mask: url('/endfield-theme/assets/img/login_endfield_logo.png') center / contain no-repeat;
 }
 body[data-ef-scheme=dark] .ef-quick-toggle[data-active="1"] .ef-quick-dot { background: var(--ef-yellow); }
 @media(max-width:980px) {
@@ -1566,68 +1601,6 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   white-space: pre-wrap;
   overflow: hidden;
   pointer-events: none;
-}
-
-/* Official Circular Map Backdrop + Game region_map_mask.png */
-.ef-ugui-center-map {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 720px;
-  height: 720px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  overflow: hidden;
-  background: #14171C;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-.ef-ugui-map-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.48;
-  filter: brightness(0.65) contrast(1.1);
-}
-.ef-ugui-map-ring {
-  position: absolute;
-  inset: 42px;
-  width: calc(100% - 84px);
-  height: calc(100% - 84px);
-  object-fit: contain;
-  opacity: 0.36;
-}
-.ef-ugui-map-center {
-  position: relative;
-  z-index: 2;
-  text-align: center;
-  margin-top: 16px;
-}
-.ef-ugui-map-title {
-  font-family: 'EF-HarmonyOS', sans-serif;
-  font-size: 24px;
-  font-weight: 700;
-  color: #FFFFFF;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
-  max-width: 360px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ef-ugui-map-badge {
-  display: inline-block;
-  margin-top: 8px;
-  padding: 4px 14px;
-  background: rgba(14, 16, 20, 0.88);
-  border: 1px solid rgba(242, 223, 34, 0.45);
-  border-radius: 3px;
-  font-family: 'EF-HarmonyOS', sans-serif;
-  font-size: 16px;
-  color: #EAECEF;
 }
 
 /* Official Operator Business Card inside PlayInfoPosNode (492x164) */
@@ -2237,6 +2210,1001 @@ function makeUguiRenderer(React) {
 }
 
 
+    // --- src/terrain-engine.js ---
+// The grid is dense around the Watch dial and coarser outside the navigation
+// area. Keep only the immutable CPU mesh between openings, never a GL context.
+let watchTerrainMesh;
+function buildWatchTerrainMesh() {
+  if (watchTerrainMesh) return watchTerrainMesh;
+  const length = 225, center = 112;
+  const axis = new Float32Array(length);
+  const vertices = new Float32Array(length * length * 3);
+  const indices = new Uint16Array((length - 1) * (length - 1) * 6);
+  for (let i = 0; i < length; i++) {
+    const d = Math.abs(i - center);
+    axis[i] = Math.sign(i - center) * (d / 60 + 0.0038 * Math.max(0, d - 84) ** 2);
+  }
+  function hash(x, z) {
+    let n = Math.imul(x, 0x7feb352d) ^ Math.imul(z, 0x846ca68b);
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function noise(x, z) {
+    const i = Math.floor(x), j = Math.floor(z);
+    const a = x - i, b = z - j;
+    const u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+    return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v)
+      + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+  }
+  // A meandering valley between two mountain chains. Warp the ridged noise
+  // before sampling to avoid axis-aligned slopes and regular repeating tiles.
+  function elevation(x, z) {
+    const u = x * .84 + z * .54, v = z * .84 - x * .54;
+    const bend = .52 * (noise(u * 1.25 + 18, v * .65 - 4) - .5);
+    const river = Math.abs(v + .18 * Math.sin(3.8 * u + .25) + bend);
+    const bank = Math.min(1, river * 1.94);
+    let px = 1.92 * u + bend + 13.72, pz = 1.55 * v - 6.1 + .45 * noise(x * 2, z * 2);
+    let mass = 0, amplitude = .57;
+    for (let i = 0; i < 5; i++) {
+      const ridge = 1 - Math.abs(2 * noise(px, pz) - 1);
+      mass += ridge * ridge * amplitude;
+      amplitude *= .49;
+      const nx = 1.64 * px + 1.21 * pz;
+      pz = 1.64 * pz - 1.21 * px + 7.2;
+      px = nx + 3.4;
+    }
+    return Math.min(.48, (.085 + .40 * mass) * bank - .043
+      + .062 * (noise(4.7 * x, 4.7 * z) - .5) + .018 * (noise(x * 19, z * 19) - .5));
+  }
+  let at = 0;
+  for (let j = 0; j < length; j++) {
+    for (let i = 0; i < length; i++) {
+      const n = j * length + i;
+      vertices[n * 3] = axis[i];
+      vertices[n * 3 + 1] = elevation(axis[i], axis[j]);
+      vertices[n * 3 + 2] = axis[j];
+      if (i === length - 1 || j === length - 1) continue;
+      indices[at++] = n;
+      indices[at++] = n + length;
+      indices[at++] = n + 1;
+      indices[at++] = n + 1;
+      indices[at++] = n + length;
+      indices[at++] = n + length + 1;
+    }
+  }
+  watchTerrainMesh = { vertices, indices, length, axis };
+  return watchTerrainMesh;
+}
+
+// Interpolate the actual rendered triangle, including the flat water surface.
+function watchTerrainHeight(x, z) {
+  const { vertices, length, axis } = buildWatchTerrainMesh();
+  const lower = value => {
+    let a = 0, b = length - 1;
+    while (b - a > 1) {
+      const mid = (a + b) >> 1;
+      if (axis[mid] > value) b = mid;
+      else a = mid;
+    }
+    return a;
+  };
+  const i = lower(x), j = lower(z), n = j * length + i;
+  const u = (x - axis[i]) / (axis[i + 1] - axis[i]);
+  const v = (z - axis[j]) / (axis[j + 1] - axis[j]);
+  const y = k => Math.max(0, vertices[3 * k + 1]);
+  return u + v <= 1
+    ? y(n) * (1 - u - v) + y(n + 1) * u + y(n + length) * v
+    : y(n + 1 + length) * (u + v - 1) + y(n + 1) * (1 - v) + y(n + length) * (1 - u);
+}
+
+// A single logarithmic distance drives the relief, horizon and orbital camera.
+// All spatial transforms use the same radius in terrain units.
+const WATCH_ORBIT_END = 840;
+const WATCH_RADIUS = 3.5;
+function orbitEase(start, end, v) {
+  const t = Math.max(0, Math.min(1, (v - start)/(end - start)));
+  return t*t*(3-2*t);
+}
+
+let watchAlbedo;
+function preloadWatchPlanet() {
+  if (!watchAlbedo && typeof Image === "function") {
+    watchAlbedo = new Image();
+    watchAlbedo.decoding = "async";
+    watchAlbedo.src = "/endfield-theme/assets/img/watch_planet.webp";
+    watchAlbedo.decode?.().catch(() => {});
+  }
+  return watchAlbedo;
+}
+
+function watchOrbitView(v) {
+  const t = Math.max(0, Math.min(1, (v.distance - 100)/(WATCH_ORBIT_END-100)));
+  const lift = orbitEase(0, .63, t);
+  const spin = orbitEase(.51, .98, t);
+  const zoom = Math.exp(-v.distance * .00165);
+  const r = WATCH_RADIUS * .84 * zoom;
+  return {
+    ...v, t, zoom, r, tilt:v.tilt + (Math.PI/2-v.tilt)*lift,
+    rise:v.rise*(1-lift), bend:orbitEase(.03,.64,t),
+    focusX:v.focusX*(1-lift), focusZ:v.focusZ*(1-lift),
+    lon:v.longitude*spin, lat:v.latitude*spin,
+    cover:orbitEase(.18,.73,t), signals:1-orbitEase(.25,.55,t),
+  };
+}
+
+// Watch uses an orthographic camera. The relief grid wraps onto the near
+// hemisphere by inverse stereographic projection before it meets the atlas.
+function projectWatchTerrain(x, z, view) {
+  const { yaw, tilt, zoom, rise, focusX, focusZ, bend = 0 } = view;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const dx = x - focusX, dz = z - focusZ;
+  const h = (watchTerrainHeight(x,z) - .09)*rise;
+  const k = 1/(1+bend*(dx*dx+dz*dz)/(4*WATCH_RADIUS*WATCH_RADIUS));
+  return [.5 + .42*zoom*k*(dx*c - dz*s),
+    .5 + .42*zoom*((dx*s+dz*c)*k*Math.sin(tilt) - h*Math.cos(tilt))];
+}
+
+function projectWatchGlobe(x, z, v) {
+  const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+  const inv = 1 / (1 + (x*x+z*z)/(4*WATCH_RADIUS*WATCH_RADIUS));
+  const a = (x*c-z*s)*inv/WATCH_RADIUS, b = -(x*s+z*c)*inv/WATCH_RADIUS;
+  const d = 2*inv - 1;
+  const u = a*Math.cos(v.lon)+d*Math.sin(v.lon);
+  const w = d*Math.cos(v.lon)-a*Math.sin(v.lon);
+  const y = b*Math.cos(v.lat)-w*Math.sin(v.lat);
+  return [.5+.5*v.r*u, .5-.5*v.r*y, w*Math.cos(v.lat)+b*Math.sin(v.lat)];
+}
+
+const WATCH_TERRAIN_VERTEX = `#version 300 es
+layout(location=0) in vec3 vertex;
+uniform vec4 angle;
+uniform vec4 camera;
+uniform vec4 orbit;
+uniform bool sky;
+out vec3 world;
+out vec3 surface;
+out vec2 dial;
+void main() {
+  if(sky) {
+    dial = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2)*2.-1.;
+    gl_Position = vec4(dial,.999,1.);
+    return;
+  }
+  world = vertex;
+  surface = vec3(vertex.x, (max(vertex.y,0.)-.09)*camera.w, vertex.z);
+  vec2 delta = vertex.xz - camera.xy;
+  float k = 1./(1.+orbit.y*dot(delta,delta)/49.);
+  vec2 rot = vec2(dot(delta,vec2(angle.x,-angle.y)),dot(delta,angle.yx))*k;
+  dial = vec2(rot.x, surface.y*angle.z - rot.y*angle.w)*(.84*camera.z);
+  float depth = rot.y*angle.z + (surface.y + 7.*(k-1.))*angle.w;
+  gl_Position = vec4(dial, -.115*depth, 1.);
+}`;
+
+const WATCH_TERRAIN_FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 world;
+in vec3 surface;
+in vec2 dial;
+uniform float sweep;
+out vec4 pixel;
+
+uniform bool sky;
+uniform vec4 angle;
+uniform vec4 orbit; // projected radius, curvature, atlas opacity, distance fraction
+uniform vec4 spin;
+uniform sampler2D globe;
+uniform float texel;
+
+float star(vec2 dir) {
+  vec2 st = dir*61.;
+  vec2 cell = floor(st);
+  vec3 p = fract(cell.xyx*vec3(.1031,.1030,.0973));
+  p += dot(p,p.yzx+33.33);
+  vec2 h = fract((p.xx+p.yz)*p.zy);
+  float energy = smoothstep(.915,1.,h.y);
+  vec2 offset = fract(st)-(.2+.6*h);
+  return energy*(1.-smoothstep(.012,.132,length(offset)));
+}
+
+vec3 space(vec2 q) {
+  float r = orbit.x, len = length(q);
+  vec2 xy = q/r;
+  float z = sqrt(max(0.,1.-dot(xy,xy)));
+  vec3 n = vec3(xy,z);
+  float sun = dot(n,vec3(-.772,.575,.274));
+  float day = smoothstep(-.14,.55,sun);
+  float rim = 1.-z;
+  vec3 col = vec3(.018,.036,.061) + vec3(.038,.050,.066)*(1.-len);
+  col += star(q)*vec3(.76,.88,1.);
+  float air = max(0.,len-r)/r;
+  col += (vec3(.035,.087,.14) + day*vec3(.08,.28,.41))*
+    (.66*exp(-air*66.)+.28*exp(-air*13.));
+
+  // Inverse of the locator rotation. Use explicit LOD at the date line:
+  // a discontinuity from U=1 to U=0 must not blur a strip of the planet.
+  float y = n.y*spin.z + n.z*spin.w;
+  float zz = n.z*spin.z - n.y*spin.w;
+  float x = n.x*spin.x - zz*spin.y;
+  vec3 p = vec3(x*angle.x-y*angle.y, y*angle.x+x*angle.y, n.x*spin.y+zz*spin.x);
+  vec2 uv = vec2(atan(p.x,p.z)*.159154943+.5, .5-asin(clamp(p.y,-1.,1.))*.318309886);
+  float lod = max(0.,log2(325.95*texel/(r*max(.14,z)))-.36);
+  vec3 alb = textureLod(globe,uv,lod).rgb;
+  vec3 lit = alb*(vec3(.066,.099,.149) + vec3(1.08,1.025,.94)*pow(max(0.,sun),.58));
+  lit += vec3(.025,.057,.094)*day;
+  lit += vec3(.17,.38,.59)*pow(rim,2.4)*(.23+day);
+  lit += vec3(.42,.66,.82)*pow(rim,9.)*(.22+day);
+  col = mix(col,lit,1.-smoothstep(r-texel,r+texel,len));
+
+  // Inclined survey orbit: the far half passes behind the globe.
+  vec2 a = vec2(.912*q.x+.410*q.y,-.410*q.x+.912*q.y)/r;
+  vec2 e = a / vec2(1.23,.395);
+  float nearSide = 1.-smoothstep(-.016,.016,a.y);
+  float visible = max(nearSide,smoothstep(r-texel,r+texel,len));
+  float width = texel/r*length(e/vec2(1.23,.395));
+  float path = (1.-smoothstep(width*.15,width*1.1,abs(length(e)-1.)))*visible;
+  float orbitAlpha = smoothstep(.76,.97,orbit.w);
+  col = mix(col,vec3(.96,.90,.65),path*orbitAlpha*(.34+.28*nearSide));
+  float sat = length(a-vec2(.855,-.284));
+  col += vec3(1.,.85,.28)*orbitAlpha*(.72*exp(-sat*40.)+1.-smoothstep(.012,.025,sat));
+  return col;
+}
+
+float line(float f, float width) {
+  float stepSize = max(fwidth(f), .0001);
+  float d = abs(fract(f+.5)-.5) / stepSize;
+  return (1. - smoothstep(max(width-.5,0.),width+.5,d)) * (1. - smoothstep(.35,.8,stepSize));
+}
+
+void main() {
+  if (sky) { pixel = vec4(space(dial),1.); return; }
+  vec3 n = normalize(cross(dFdx(surface), dFdy(surface)));
+  if(n.y < 0.) n = -n;
+  float light = max(dot(n,vec3(-.655,.551,-.516)),0.);
+  float h = world.y;
+  vec3 rock = mix(vec3(.095,.145,.19),vec3(.48,.55,.57),smoothstep(.01,.41,h));
+  rock *= .56 + light*.8;
+  rock += vec3(.13,.12,.09) * smoothstep(.22,.43,h)*light;
+  float fine = line(h*40., .48), major = line(h*10., .72);
+  float contour = max(.28*fine,.46*major) * smoothstep(.004,.014,h);
+  rock = mix(rock,vec3(.88,.91,.86),contour);
+  vec3 water = mix(vec3(.035,.085,.12),vec3(.09,.22,.25),smoothstep(-.035,.002,h));
+  vec3 col = mix(water,rock,smoothstep(-.001,.003,h));
+  col += vec3(.24,.34,.32)*line(h,.8)*(1.-smoothstep(.003,.018,abs(h)));
+  vec2 grid = world.xz*4.;
+  float gx = line(grid.x,.45), gz = line(grid.y,.45);
+  vec2 dist = abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.0001));
+  float tick = max(gx*(1.-smoothstep(2.,4.,dist.y)),gz*(1.-smoothstep(2.,4.,dist.x)));
+  col = mix(col,vec3(.87,.92,.92),.09*max(gx,gz)+.30*tick);
+  float edge = dot(dial,dial);
+  col *= 1. - .41*smoothstep(.55,1.,edge);
+  float band = dial.y - mix(1.04,-1.24,sweep);
+  float scan = .72*(1.-smoothstep(.001,.009,abs(band))) + .22*(1.-smoothstep(.0,.18,band))*step(0.,band);
+  col += vec3(1.,.85,.27)*scan;
+  // The survey contracts towards its origin, revealing the surrounding
+  // coast first. Keep either surface legible when a wheel stops halfway.
+  float blend = smoothstep(0.,1.,orbit.z*1.82+.82*smoothstep(.0,.87,edge)-.82);
+  pixel = vec4(col,1.-blend);
+}`;
+
+function createWatchTerrain(canvas) {
+  let gl;
+  try {
+    gl = canvas.getContext("webgl2", {
+      antialias: false, alpha: false, depth: true, stencil: false,
+      powerPreference: "low-power", preserveDrawingBuffer: false,
+    });
+  } catch { return null; }
+  if (!gl || gl.isContextLost()) return null;
+  const program = gl.createProgram();
+  const vao = gl.createVertexArray();
+  const vertexBuffer = gl.createBuffer();
+  const indexBuffer = gl.createBuffer();
+  const texture = gl.createTexture();
+  const atlas = preloadWatchPlanet();
+  function upload() {
+    if (disposed || !atlas?.naturalWidth || gl.isContextLost()) return;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  let disposed = false;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    atlas?.removeEventListener("load", upload);
+    gl.deleteTexture(texture);
+    gl.useProgram(null);
+    gl.bindVertexArray(null);
+    gl.deleteVertexArray(vao);
+    gl.deleteBuffer(vertexBuffer);
+    gl.deleteBuffer(indexBuffer);
+    gl.deleteProgram(program);
+    if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  function attach(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  try {
+    attach(gl.VERTEX_SHADER, WATCH_TERRAIN_VERTEX);
+    attach(gl.FRAGMENT_SHADER, WATCH_TERRAIN_FRAGMENT);
+    gl.linkProgram(program);
+    const { vertices, indices } = buildWatchTerrainMesh();
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      dispose();
+      return null;
+    }
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([76,109,132,255]));
+    if (atlas?.complete) upload();
+    else atlas?.addEventListener("load", upload, { once:true });
+    gl.enable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(program);
+    const camera = gl.getUniformLocation(program, "camera");
+    const angle = gl.getUniformLocation(program, "angle");
+    const sweep = gl.getUniformLocation(program, "sweep");
+    const sky = gl.getUniformLocation(program, "sky");
+    const orbit = gl.getUniformLocation(program, "orbit");
+    const spin = gl.getUniformLocation(program, "spin");
+    const texel = gl.getUniformLocation(program, "texel");
+    // Warm both pipelines before the first wheel event, including the
+    // transparent survey pass. Avoid compiling a new blend state mid-pull.
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0,0,1,1);
+    gl.uniform1i(sky,1);
+    gl.uniform1f(texel, .005);
+    gl.uniform4f(orbit, .8, 0, 1, 1);
+    gl.uniform4f(spin, 1, 0, 1, 0);
+    gl.uniform4f(angle, 1, 0, 0, 1);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.uniform1i(sky,0);
+    gl.enable(gl.BLEND);
+    gl.drawElements(gl.TRIANGLES,3,gl.UNSIGNED_SHORT,0);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    function draw({ yaw, tilt, zoom, rise, focusX, focusZ, scan, t=0, bend=0, cover=0, r=1, lon=0, lat=0 }) {
+      if (disposed) return;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniform4f(camera, focusX, focusZ, zoom, rise);
+      gl.uniform4f(angle, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
+      gl.uniform1f(sweep, scan);
+      gl.uniform4f(orbit, r, bend, cover, t);
+      if (cover > 0) {
+        gl.uniform1i(sky,1);
+        gl.uniform1f(texel,2/canvas.width);
+        gl.uniform4f(spin,Math.cos(lon),Math.sin(lon),Math.cos(lat),Math.sin(lat));
+        gl.drawArrays(gl.TRIANGLES,0,3);
+      }
+      if (cover < 1) {
+        gl.uniform1i(sky,0);
+        if (cover > 0) gl.enable(gl.BLEND);
+        gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+        if (cover > 0) gl.disable(gl.BLEND);
+      }
+    }
+    return { draw, project: projectWatchTerrain, dispose, lost: () => gl.isContextLost() };
+  } catch {
+    dispose();
+    return null;
+  }
+}
+
+
+
+    // --- src/watch-map.js ---
+// The banner and dial use identical numbering. Reserve one position for the
+// current session even if it is older than the rest.
+const WATCH_SITES = [[0, .08], [-.55, -.36], [.63, .25], [.44, -.48], [-.49, .51], [.02, -.76], [.03, .78]];
+
+function readWatchSessions(services, sidebar = document) {
+  const visible = new Map();
+  for (const el of sidebar.querySelectorAll('.wnFoaW_sessionRow[data-row-key^="session:"]:not(.wnFoaW_archived)')) {
+    const id = el.getAttribute("data-row-key").slice(8);
+    if (!id || visible.has(id)) continue;
+    visible.set(id, {
+      id, title: el.querySelector(".wnFoaW_title")?.textContent.trim() || "未命名会话",
+      time: el.querySelector(".wnFoaW_time")?.textContent.trim() || "",
+      active: el.matches('.wnFoaW_selected,[aria-selected="true"],[aria-current="true"]'),
+    });
+  }
+  let list = Array.from(visible.values());
+  const snapshot = services?.sessions.list.getSnapshot();
+  const spaces = services?.workspaces.list.getSnapshot();
+  if (snapshot?.phase === "ready" && Array.isArray(snapshot.ids) && snapshot.byId && spaces?.phase === "ready") {
+    const archived = new Set(spaces.archivedSessionIds);
+    const current = services.uiWorkspace.selection?.getSnapshot?.()?.sessionId || list.find(s => s.active)?.id;
+    const latest = [];
+    // Bounded insertion avoids sorting the entire account's history.
+    let selected;
+    for (const id of snapshot.ids) {
+      const row = snapshot.byId[id];
+      if (!row || row.blank || archived.has(id)) continue;
+      if (id === current) selected = row;
+      let i = latest.length;
+      while (i && latest[i - 1].updatedAt < row.updatedAt) i--;
+      if (i < WATCH_SITES.length) {
+        latest.splice(i, 0, row);
+        if (latest.length > WATCH_SITES.length) latest.pop();
+      }
+    }
+    if (selected && !latest.includes(selected)) latest[latest.length - 1] = selected;
+    list = latest.map(row => ({
+      id: row.id, active: row.id === current,
+      title: row.title?.trim() || visible.get(row.id)?.title || "未命名会话",
+      time: visible.get(row.id)?.time || "",
+    }));
+  }
+  const rows = list.slice(0, WATCH_SITES.length);
+  const active = list.find(row => row.active);
+  if (active && !rows.includes(active)) rows[rows.length - 1] = active;
+  const center = Math.max(0, rows.indexOf(active));
+  return rows.map((row, i) => {
+    const [x, z] = WATCH_SITES[i === center ? 0 : i === 0 ? center : i];
+    return { ...row, x, z, number: String(i + 1).padStart(2, "0") };
+  });
+}
+
+function openWatchSession(services, id) {
+  if (services) {
+    const spaces = services.workspaces.list.getSnapshot();
+    const sessions = services.sessions.list.getSnapshot();
+    if (spaces.archivedSessionIds?.includes(id)) return;
+    if (sessions.byId?.[id]) {
+      services.uiWorkspace.openSession(id);
+      return;
+    }
+    if (sessions.phase === "ready") return;
+  }
+  // Rows can be recycled while the closing animation is playing.
+  for (const row of document.querySelectorAll(".wnFoaW_sessionRow:not(.wnFoaW_archived)")) {
+    if (row.getAttribute("data-row-key") === "session:" + id) {
+      row.click();
+      return;
+    }
+  }
+}
+
+// A latitude-band renderer keeps orbit navigation available after GL loss.
+// Precompute the inverse projection, including shorter parallels near each pole.
+function makeChartGlobe(ctx) {
+  const atlas = preloadWatchPlanet();
+  const bands = [];
+  const rows = 168;
+  for (let j=0; j<rows; j++) {
+    const y = j*2/rows-1;
+    const latitude = Math.asin(y);
+    bands.push({ y, u:Math.sqrt(1-(y+1/rows)**2), v:.5+latitude/Math.PI,
+      height:(Math.asin(Math.min(1,y+2/rows))-latitude)/Math.PI });
+  }
+  return (view, s) => {
+    const half = s/2, radius = half*view.r;
+    ctx.setTransform(1,0,0,1,half,half);
+    ctx.fillStyle = "#060c14";
+    ctx.fillRect(-half,-half,s,s);
+    const air = ctx.createRadialGradient(0,0,.97*radius,0,0,radius*1.075);
+    air.addColorStop(0,"#a8d8ef"); air.addColorStop(.34,"#36769a"); air.addColorStop(1,"#101c3000");
+    ctx.fillStyle = air;
+    ctx.fillRect(-half,-half,s,s);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0,0,radius,0,Math.PI*2); ctx.clip();
+    ctx.fillStyle = "#3a6076"; ctx.fillRect(-half,-half,s,s);
+    if (atlas?.naturalWidth) {
+      const w = atlas.naturalWidth, h = atlas.naturalHeight;
+      const start = ((.25 - view.lon/(Math.PI*2))%1+1)%1;
+      const split = Math.min(1, 2*(1-start));
+      for (const band of bands) {
+        const dx = radius*band.u, y = radius*band.y, dh = 2*radius/rows+1;
+        if (y>half || y+dh < -half || !dx) continue;
+        ctx.drawImage(atlas, start*w, band.v*h, .5*split*w, band.height*h, -dx,y,2*dx*split,dh);
+        if (split < 1) ctx.drawImage(atlas,0,band.v*h,.5*(1-split)*w,band.height*h,
+          dx*(2*split-1),y,2*dx*(1-split),dh);
+      }
+    }
+    const shade = ctx.createLinearGradient(-radius*.72,-radius*.62,radius*.75,radius*.56);
+    shade.addColorStop(0,"#abcff120"); shade.addColorStop(.4,"#1b4a6c22");
+    shade.addColorStop(.78,"#051024e6"); shade.addColorStop(1,"#020713f5");
+    ctx.fillStyle = shade; ctx.fillRect(-half,-half,s,s);
+    ctx.restore();
+    if (view.t > .76) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1,(view.t-.76)/.22);
+      ctx.rotate(-.423);
+      ctx.strokeStyle = "#fff3b485";
+      ctx.beginPath();
+      ctx.ellipse(0,0,1.23*radius,.395*radius,0,-.65,Math.PI+.65);
+      ctx.stroke();
+      ctx.fillStyle = "#fff375";
+      ctx.beginPath(); ctx.arc(.855*radius,.284*radius,.02*radius,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  };
+}
+
+// GPU-disabled clients use a planar survey chart. Intersect elevation bands
+// with the same mesh once, then transform the cached chart as a single layer.
+function makeWatchChart(canvas) {
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) return null;
+  const atlas = document.createElement("canvas");
+  const size = atlas.width = atlas.height = 1536;
+  const pen = atlas.getContext("2d", { alpha: false });
+  if (!pen) return null;
+  const extent = 6.6, cells = 176, gap = .032;
+  const contours = Array.from({ length: 16 }, () => new Path2D());
+  const axis = Array.from({ length: cells+1 }, (_, i) => (i/cells-.5)*extent);
+  const heights = axis.map(z => axis.map(x => watchTerrainHeight(x,z)));
+  // Sorted triangle heights determine both endpoints of every crossing.
+  function trace(a,b,c) {
+    if (a.h > b.h) [a,b] = [b,a];
+    if (b.h > c.h) [b,c] = [c,b];
+    if (a.h > b.h) [a,b] = [b,a];
+    for (let i = Math.ceil((a.h-.001)/gap); i*gap+.001 < c.h; i++) {
+      const level = i*gap+.001;
+      const u = (level-a.h)/(c.h-a.h);
+      const d = level < b.h ? a : c;
+      const v = (level-d.h)/(b.h-d.h);
+      contours[i].moveTo(a.x+(c.x-a.x)*u, a.z+(c.z-a.z)*u);
+      contours[i].lineTo(d.x+(b.x-d.x)*v, d.z+(b.z-d.z)*v);
+    }
+  }
+  const points = heights.map((row,j) => row.map((h,i) => ({ x: i*size/cells, z: j*size/cells, h })));
+  for (let j=0; j<cells; j++) {
+    for (let i=0; i<cells; i++) {
+      const b = points[j][i+1], c = points[j+1][i];
+      trace(points[j][i], b, c);
+      trace(points[j+1][i+1], b, c);
+    }
+  }
+  pen.fillStyle = "#192931";
+  pen.fillRect(0, 0, size, size);
+  pen.lineCap = "round";
+  contours.forEach((path,i) => {
+    pen.lineWidth = i === 0 ? 2.4 : i%3 === 0 ? 1.8 : 1.15;
+    pen.strokeStyle = i === 0 ? "#6bcac2" : i%3 === 0 ? "#91a5ac" : "#566e79";
+    pen.stroke(path);
+  });
+  pen.strokeStyle = "#c1ebf026";
+  pen.lineWidth = 1;
+  const step = size / extent / 4;
+  for (let i=-13; i<=13; i++) {
+    const p = size/2 + step*i;
+    pen.beginPath(); pen.moveTo(p,0); pen.lineTo(p,size);
+    pen.moveTo(0,p); pen.lineTo(size,p); pen.stroke();
+  }
+  const globe = makeChartGlobe(ctx);
+  return {
+    draw(v) {
+      if (v.cover > 0) globe(v, canvas.width);
+      if (v.cover === 1) return;
+      ctx.globalAlpha = 1-v.cover;
+      const s = canvas.width, side = s * .42 * v.zoom * extent;
+      ctx.setTransform(1, 0, 0, 1, s/2, s/2);
+      ctx.scale(1, Math.sin(v.tilt));
+      ctx.rotate(v.yaw);
+      ctx.drawImage(atlas, -side*(.5+v.focusX/extent), -side*(.5+v.focusZ/extent), side, side);
+      ctx.globalAlpha = 1;
+    },
+    project: (x,z,v) => projectWatchTerrain(x,z,{ ...v, rise: 0, bend:0 }),
+    dispose() { atlas.width = 0; },
+  };
+}
+
+let parkedTerrain = null;
+function releaseWatchTerrain() {
+  if (!parkedTerrain) return;
+  clearTimeout(parkedTerrain.timer);
+  parkedTerrain.engine.dispose();
+  parkedTerrain = null;
+}
+
+const watchHomeView = { yaw: -.12, tilt: .88, distance: 0, longitude: 0, latitude: 0, rise: 1, scan: 1, focusX: 0, focusZ: 0 };
+const watchClamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+// Map motion updates one canvas and a handful of projected DOM buttons.
+// No React updates during camera movement, and no animation loop at rest.
+function mountWatchCamera(root, sites, reduced, apiRef) {
+  const field = root.querySelector(".ef-map-field");
+  // Draw extra terrain beyond the dial, keeping its projection and hit area fixed.
+  const extentScale = 1.26;
+  field.style.setProperty("--ef-map-extent", (100*extentScale) + "%");
+  const pins = Array.from(field.querySelectorAll(".ef-map-pin"));
+  const rows = root.closest(".ef-wpc-overlay")?.querySelectorAll(".ef-ugui-session-btn") || [];
+  const caption = root.querySelector(".ef-map-caption");
+  const markers = root.querySelector(".ef-map-sites");
+  const locator = root.querySelector(".ef-orbit-anchor");
+  const horizon = root.querySelector(".ef-map-horizon");
+  const hint = root.querySelector(".ef-map-help");
+  const defaultHint = hint.textContent;
+  const current = sites.find(site => site.active) || { x:0, z:0 };
+  let velocity = 0, returnAt = -Infinity, leftSurface = false;
+  let slowFrames = 0, held = null;
+  // The transparent rotating rings are much larger than the map itself.
+  // Only under load, hold the looping decorations while the camera moves.
+  function balanceFrame(dt, navigating) {
+    if (held && !navigating) {
+      for (const a of held) if (a.playState === "paused") a.play();
+      held = null;
+    }
+    if (!navigating) slowFrames = 0;
+    else if (!held) {
+      slowFrames = Math.max(0, slowFrames + (dt > 32 ? 2 : dt > 18 ? 1 : -1));
+      if (slowFrames >= 2) {
+        const stage = root.closest(".ef-ugui-canvas");
+        held = (stage?.getAnimations?.({subtree:true}) || []).filter(a =>
+          a.playState === "running" && a.effect?.getTiming().iterations === Infinity &&
+          a.effect.target?.hasAttribute("data-ef-node"));
+        for (const a of held) a.pause();
+      }
+    }
+  }
+  const initial = caption.textContent;
+  const view = { ...watchHomeView };
+  const goal = { ...view };
+  let canvas, engine, span, frame = 0, drag, flight, preview = null;
+  let intro = 0, introStart = 0, introTimer = 0, last = 0, dead = false, suspended = false;
+  let camera = watchOrbitView(view);
+  const planet = preloadWatchPlanet();
+  const schedule = () => {
+    if (!dead && !suspended && !frame && !document.hidden) frame = requestAnimationFrame(update);
+  };
+  const resize = () => {
+    const viewport = root.closest(".ef-ugui-viewport");
+    const scale = viewport ? Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080) : 1;
+    span = field.clientWidth;
+    // Contours use fwidth and orbit paths use texel size. Keep the same
+    // pixel grid through motion and rest, including under frame pressure.
+    const size = watchClamp(Math.round(span * extentScale * scale * (window.devicePixelRatio || 1)), 336, 960);
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    schedule();
+  };
+  function install(planar) {
+    canvas?.removeEventListener("webglcontextlost", lost);
+    engine?.dispose();
+    canvas?.remove();
+    canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-hidden", "true");
+    if (!planar && parkedTerrain) {
+      clearTimeout(parkedTerrain.timer);
+      ({ canvas, engine } = parkedTerrain);
+      parkedTerrain = null;
+      if (engine.lost()) return install(true);
+    } else {
+      engine = planar ? makeWatchChart(canvas) : createWatchTerrain(canvas);
+    }
+    if (!engine && !planar) return install(true);
+    if (!planar) canvas.addEventListener("webglcontextlost", lost);
+    field.prepend(canvas);
+    root.dataset.renderer = !engine ? "static" : planar ? "chart" : "webgl2";
+    resize();
+  }
+  function lost() {
+    if (!dead) install(true);
+  }
+  function update(now) {
+    frame = 0;
+    if (dead || document.hidden) return;
+    const dt = last ? watchClamp(now-last,1,76) : 16;
+    last = now;
+    let moving = false;
+    if (flight) {
+      const t = watchClamp((now - flight.start) / 300, 0, 1);
+      const ease = t*t*(3-2*t);
+      for (const k of ["focusX","focusZ","distance","tilt","rise","scan"]) {
+        view[k] = flight.from[k] + (goal[k]-flight.from[k]) * ease;
+      }
+      moving = t < 1;
+    } else {
+      if (intro) {
+        if (intro < 0) {
+          // Start the DOM and GPU effects together on the first paintable frame.
+          root.dataset.deploy = "running";
+          introStart = now;
+          intro = 1;
+        } else intro += Math.min(dt, 65);
+        // Cap the total time too, so slow devices never accumulate a backlog.
+        const t = watchClamp(Math.max((intro-1)/790, (now-introStart)/1100), 0, 1);
+        const lift = watchClamp((t-.06)/.82, 0, 1);
+        view.rise = lift*lift*(3-2*lift);
+        view.scan = t;
+        if (t === 1) intro = 0;
+        else moving = true;
+      }
+      // Exact solution of a critically damped spring. Retarget the running
+      // camera on wheel input without restarting a CSS/WAAPI timeline.
+      const diffD = view.distance - goal.distance;
+      if (reduced || (Math.abs(diffD)<.15 && Math.abs(velocity)<.003)) {
+        view.distance = goal.distance;
+        velocity = 0;
+      } else {
+        const omega = .018;
+        const decay = Math.exp(-omega*dt);
+        const k = velocity + omega*diffD;
+        view.distance = goal.distance + (diffD + k*dt)*decay;
+        velocity = (velocity - k*omega*dt)*decay;
+        moving = true;
+      }
+      const blend = reduced ? 1 : 1 - Math.exp(-dt / (drag ? 28 : 74));
+      for (const k of ["yaw","tilt","longitude","latitude","focusX","focusZ"]) {
+        const diff = goal[k] - view[k];
+        if (Math.abs(diff) < .0008 || reduced) view[k] = goal[k];
+        else { view[k] += diff * blend; moving = true; }
+      }
+    }
+    // Project the terrain and pins through the same settling camera.
+    // Only the cinematic offset decays, leaving any user input intact.
+    const settle = (1-view.scan)**3;
+    camera = watchOrbitView(settle ? {
+      ...view, yaw:view.yaw-.38*settle, tilt:view.tilt+.47*settle,
+      distance:view.distance+95*settle,
+    } : view);
+    const planar = root.dataset.renderer === "chart";
+    if (planar) { camera.lat = 0; camera.yaw *= 1-camera.cover; }
+    balanceFrame(dt, moving && !flight);
+    engine?.draw({ ...camera, zoom:camera.zoom/extentScale, r:camera.r/extentScale });
+    const mode = camera.t >= .98 ? "orbit" : camera.t > .001 ? "transit" : "surface";
+    if (root.dataset.view !== mode) {
+      root.dataset.view = mode;
+      hint.textContent = mode === "orbit" ? "拖动星球　/　滚轮拉近返回地表" : defaultHint;
+    }
+    markers.style.opacity = String(camera.signals);
+    markers.style.visibility = camera.signals > .02 ? "visible" : "hidden";
+    horizon.style.opacity = String(1-camera.cover);
+    if (camera.cover > 0) {
+      const target = preview || current;
+      let [u,v,facing] = projectWatchGlobe(target.x,target.z,camera);
+      if (planar && facing>0) {
+        // The fallback maps each parallel linearly across its visible chord.
+        const halfChord = Math.sqrt(Math.max(0,(camera.r*.5)**2-(v-.5)**2));
+        u = .5 + halfChord * Math.atan2((u-.5)*2/camera.r,facing)*2/Math.PI;
+      }
+      const alpha = (1-camera.signals)*watchClamp((facing-.03)*9,0,1);
+      locator.style.opacity = String(alpha);
+      locator.style.transform = "translate3d(" + u*span + "px," + v*span + "px,0)";
+    } else locator.style.opacity = "0";
+    const project = engine?.project || projectWatchTerrain;
+    if (camera.signals <= .02) {
+      if (!markers.inert) {
+        markers.inert = true;
+        for (const pin of pins) pin.style.visibility = "hidden";
+      }
+    } else {
+      if (markers.inert) markers.inert = false;
+      for (let i = 0; i < sites.length; i++) {
+        const site = sites[i];
+        const [x,y] = project(site.x, site.z, camera);
+        const pin = pins[i];
+        // A zoomed-out-of-view site remains reachable from the banner.
+        pin.style.visibility = Math.hypot(x-.5,y-.5) > .458 ? "hidden" : "visible";
+        pin.style.transform = "translate3d(" + (x*span).toFixed(2) + "px," + (y*span).toFixed(2) + "px,0)";
+        // Flip toward the centre near the upper rim. Hysteresis prevents
+        // repeated flips while a marker crosses the boundary during a drag.
+        const edge = Math.hypot(Math.abs(x-.5)+.04, y-.61);
+        pin.toggleAttribute("data-below", y < .5 && edge > (pin.hasAttribute("data-below") ? .45 : .49));
+      }
+    }
+    if (moving) schedule();
+    else last = 0;
+  }
+  const highlight = (site, fromBanner = false) => {
+    if (flight || drag || preview === site) return;
+    preview = site;
+    caption.textContent = site ? site.title : initial;
+    for (let i = 0; i < sites.length; i++) {
+      const match = site === sites[i];
+      pins[i].toggleAttribute("data-preview", match);
+      const row = rows[i];
+      row?.toggleAttribute("data-preview", match);
+      if (match && row && !fromBanner) {
+        const list = row.parentElement;
+        const top = row.offsetTop, bottom = top + row.offsetHeight;
+        if (top < list.scrollTop) list.scrollTop = top;
+        else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+      }
+    }
+    if (fromBanner || !site) {
+      goal.focusX = site ? site.x * .52 : 0;
+      goal.focusZ = site ? site.z * .52 : 0;
+      schedule();
+    }
+  };
+  function reset() {
+    if (flight) return;
+    highlight(null);
+    returnAt = -Infinity;
+    leftSurface = false;
+    Object.assign(goal, watchHomeView);
+    view.yaw = Math.atan2(Math.sin(view.yaw), Math.cos(view.yaw));
+    schedule();
+  }
+  function wheel(e) {
+    if (e.ctrlKey || e.metaKey || flight) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const delta = e.deltaY * (e.deltaMode === 1 ? 15 : e.deltaMode ? 240 : 1);
+    if (!delta) return;
+    const now = performance.now();
+    // A fast inward fling lands on the original survey scale. A new
+    // gesture can immediately zoom further into the terrain.
+    if (delta<0 && goal.distance === 0 && now-returnAt < 145) {
+      returnAt = now;
+      return;
+    }
+    if (delta>0) returnAt = -Infinity;
+    const target = watchClamp(goal.distance+delta, -292, WATCH_ORBIT_END);
+    if (target > 100) leftSurface = true;
+    if (target <= 0 && goal.distance > 0 && leftSurface) {
+      leftSurface = false;
+      goal.distance = 0;
+      returnAt = now;
+    } else goal.distance = target;
+    if (delta < 0 && camera.t >= .98 && !drag) {
+      const turns = Math.round(view.longitude/(Math.PI*2))*Math.PI*2;
+      view.longitude -= turns;
+      goal.longitude -= turns;
+    }
+    if (velocity*delta < 0) velocity *= .32;
+    schedule();
+  }
+  function start(e) {
+    if (flight || !e.isPrimary || e.button !== 0 || e.target.closest("button")) return;
+    highlight(null);
+    drag = { x:e.clientX, y:e.clientY, yaw:view.yaw, tilt:view.tilt, id:e.pointerId,
+      planet:camera.t > .64, longitude:view.longitude, latitude:view.latitude,
+      size: Math.max(1, field.getBoundingClientRect().width) };
+    field.setPointerCapture(e.pointerId);
+    field.setAttribute("data-drag", "");
+  }
+  function move(e) {
+    if (flight || !drag || e.pointerId !== drag.id) return;
+    const dx = (e.clientX-drag.x)/drag.size, dy = (e.clientY-drag.y)/drag.size;
+    if (drag.planet) {
+      goal.longitude = drag.longitude + dx*3.6;
+      goal.latitude = watchClamp(drag.latitude + dy*3.2,-1.5,1.5);
+    } else {
+      goal.yaw = drag.yaw + dx*4.5;
+      goal.tilt = watchClamp(drag.tilt + dy*2.2,.58,1.37);
+    }
+    schedule();
+  }
+  function end() {
+    drag = null;
+    field.removeAttribute("data-drag");
+  }
+  function visible() {
+    if (!document.hidden) schedule();
+    else { cancelAnimationFrame(frame); frame = 0; }
+  }
+  install(false);
+  if (!planet?.complete) planet?.addEventListener("load", schedule, { once:true });
+  function deploy() {
+    if (reduced || dead) return;
+    clearTimeout(introTimer);
+    intro = 0;
+    root.removeAttribute("data-flying");
+    root.dataset.deploy = "waiting";
+    // watch_in01 keeps Map inactive for its first 550ms, then pulses it
+    // twice. Do not consume the survey animation under the hidden parent.
+    introTimer = setTimeout(() => {
+      if (dead || flight) return;
+      introTimer = 0;
+      view.rise = view.scan = 0;
+      intro = -1;
+      schedule();
+    }, 550);
+  }
+  field.addEventListener("wheel", wheel, { passive:false });
+  field.addEventListener("pointerdown", start);
+  field.addEventListener("pointermove", move);
+  field.addEventListener("lostpointercapture", end);
+  document.addEventListener("visibilitychange", visible);
+  window.addEventListener("resize", resize);
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+  observer?.observe(root.closest(".ef-ugui-viewport") || root);
+  apiRef.current = {
+    highlight, reset, deploy,
+    suspend(value) {
+      suspended = value;
+      if (value) {
+        cancelAnimationFrame(frame);
+        frame = last = 0;
+      } else schedule();
+    },
+    flyTo(site) {
+      if (flight || reduced) return;
+      clearTimeout(introTimer);
+      root.removeAttribute("data-deploy");
+      end();
+      highlight(site);
+      root.setAttribute("data-flying", "");
+      flight = { start: performance.now(), from: { ...view } };
+      Object.assign(goal, { focusX:site.x, focusZ:site.z, distance:-464, tilt:1.24, rise:1, scan:1 });
+      schedule();
+    },
+  };
+  return () => {
+    dead = true;
+    clearTimeout(introTimer);
+    root.removeAttribute("data-deploy");
+    balanceFrame(0,false);
+    planet?.removeEventListener("load", schedule);
+    hint.textContent = defaultHint;
+    apiRef.current = null;
+    root.removeAttribute("data-flying");
+    caption.textContent = initial;
+    for (const node of [...rows, ...pins]) node.removeAttribute("data-preview");
+    cancelAnimationFrame(frame);
+    observer?.disconnect();
+    field.removeEventListener("wheel", wheel);
+    field.removeEventListener("pointerdown", start);
+    field.removeEventListener("pointermove", move);
+    field.removeEventListener("lostpointercapture", end);
+    window.removeEventListener("resize", resize);
+    document.removeEventListener("visibilitychange", visible);
+    canvas.removeEventListener("webglcontextlost", lost);
+    canvas.remove();
+    // Retain a single idle surface briefly for Watch → settings → Watch.
+    // All event handlers and frame callbacks have already been detached.
+    if (engine?.lost && !engine.lost() && document.body?.hasAttribute("data-ef-enabled")) {
+      releaseWatchTerrain();
+      parkedTerrain = { canvas, engine, timer: setTimeout(releaseWatchTerrain, 20000) };
+    } else engine?.dispose();
+  };
+}
+
+function makeWatchMap(React, LiveClock) {
+  const h = React.createElement;
+  const useLayout = React.useLayoutEffect || React.useEffect;
+  return React.memo(function WatchMap({ sessions, api, navigate, reduced, busy, title, create }) {
+    const root = React.useRef(null);
+    const selected = sessions.find(s => s.active);
+    useLayout(() => mountWatchCamera(root.current, sessions, reduced, api), [sessions, reduced, api]);
+    return h("section", { ref: root, className: "ef-ugui-center-map", "aria-label": "塔卫二会话地图" },
+      h("div", {
+        className: "ef-map-field", role: "group", "aria-label": "拖动旋转，滚轮拉远至轨道，拉近返回地表，双击复位",
+        onDoubleClick: e => { if (!e.target.closest("button")) api.current?.reset(); },
+      },
+        h("div", { className: "ef-map-horizon", "aria-hidden": true }),
+        h("span", { className:"ef-orbit-anchor", "aria-hidden":true }),
+        h("div", { className:"ef-map-sites" }, ...sessions.map(site => h("button", {
+          key: site.id, type: "button", className: "ef-map-pin",
+          "aria-label": "进入会话 · " + site.title, "aria-current": site.active ? "true" : undefined,
+          onPointerEnter: () => api.current?.highlight(site),
+          onPointerLeave: () => api.current?.highlight(null),
+          onFocus: () => api.current?.highlight(site),
+          onBlur: () => api.current?.highlight(null),
+          onClick: e => { e.stopPropagation(); navigate(site); },
+        },
+          h("span", { className: "ef-map-mast" }, h("span", null, site.number)),
+          h("span", { className: "ef-map-base" }))),
+        !sessions.length && h("button", {
+          type: "button", className: "ef-map-empty",
+          onClick: e => { e.stopPropagation(); create(); },
+        }, "＋ 新会话"))),
+      h("div", { className: "ef-map-heading" },
+        h("span", null, busy ? "任务执行中" : "塔卫二"), h(LiveClock)),
+      h("div", { className: "ef-map-readout" },
+        h("div", { className: "ef-map-caption" }, selected?.title || (sessions.length ? title : "暂无近期会话")),
+        h("div", { className: "ef-map-help" }, "拖动旋转　/　滚轮拉远至轨道　/　双击复位")),
+    );
+  });
+}
+
+
+
     // --- src/radial-settings.js ---
 // 1:1 WatchPanel_PC Command Hub Replica & Restrained GameSettingPanel
 // Built from WatchPanel_PC.json, GameSettingPanel.json, official Endfield sprites,
@@ -2336,26 +3304,43 @@ function readConversationTitle() {
   return txt && txt.length <= 32 ? txt : "PRTS 枢纽终端";
 }
 
-function readRecentSessions() {
-  if (typeof document === "undefined") return [];
-  const rows = Array.from(document.querySelectorAll(".wnFoaW_sessionRow"));
-  return rows.slice(0, 3).map((row, idx) => {
-    const timeEl = row.querySelector(".wnFoaW_time");
-    const timeText = timeEl ? (timeEl.textContent || "").trim() : "";
-    const titleEl = row.querySelector(".wnFoaW_title");
-    let title = titleEl ? (titleEl.textContent || "").trim() : (row.textContent || "").trim();
-    if (!titleEl && timeText && title.endsWith(timeText)) {
-      title = title.slice(0, -timeText.length).trim();
-    }
-    return {
-      index: idx,
-      rowKey: row.getAttribute("data-row-key") || "",
-      title: title || ("会话 " + (idx + 1)),
-      time: timeText,
-      active: row.classList.contains("wnFoaW_selected") || row.getAttribute("aria-current") === "true",
-      el: row,
-    };
-  });
+// Source dimensions and visible alpha bounds (threshold 48). No pixel reads during rendering.
+const WATCH_ICON_BOUNDS = {
+  "audio_normal.png": [44, 44, 3, 6, 41, 38],
+  "icon_secmenu_01.png": [44, 44, 5, 7, 38, 40],
+  "icon_secmenu_04.png": [44, 44, 8, 6, 34, 39],
+  "icon_settings_account.png": [84, 84, 10, 6, 71, 79],
+  "icon_settings_computer.png": [84, 84, 6, 12, 76, 74],
+  "icon_settings_control.png": [84, 84, 8, 13, 73, 72],
+  "icon_settings_key.png": [84, 84, 3, 16, 79, 70],
+  "icon_settings_language.png": [84, 84, 3, 13, 79, 72],
+  "icon_settings_other.png": [84, 84, 13, 15, 68, 71],
+  "icon_settings_video.png": [84, 84, 6, 12, 76, 74],
+  "login_btn_setting.png": [44, 44, 5, 6, 37, 39],
+  "adventurebook_icon.png": [66, 69, 4, 5, 47, 66],
+  "backpack_icon.png": [74, 64, 3, 10, 64, 61],
+  "btn_hubdata.png": [73, 70, 6, 11, 57, 65],
+  "btn_techtree.png": [75, 70, 5, 11, 61, 65],
+  "charfomation_icon.png": [110, 99, 1, 10, 109, 96],
+  "domain_icon.png": [76, 70, 3, 6, 70, 67],
+  "icon_equipmake.png": [75, 62, 3, 10, 67, 59],
+  "mission_icon.png": [67, 73, 3, 10, 51, 70],
+  "narrate_icon.png": [69, 72, 3, 11, 55, 69],
+  "power_storage_icon.png": [23, 22, 0, 0, 23, 22],
+  "purchase_icon.png": [109, 97, 2, 1, 108, 94],
+  "shop_star_icon.png": [74, 72, 3, 13, 66, 69],
+  "sns_icon.png": [71, 71, 3, 12, 59, 67],
+  "storage_icon.png": [80, 63, 2, 1, 79, 60],
+  "ui_main_menu_date_btn.png": [62, 50, 0, 2, 62, 48],
+  "wiki_icon.png": [74, 65, 3, 8, 64, 62],
+};
+function watchIconBox(url, size = 62, y = 53) {
+  const [w, h, l, t, r, b] = WATCH_ICON_BOUNDS[url.split("/").pop()] || [1, 1, 0, 0, 1, 1];
+  const k = size / Math.max(r - l, b - t);
+  return {
+    width: w * k + "px", height: h * k + "px", transform: "none",
+    left: "calc(50% - " + (l + r) * k / 2 + "px)", top: y - (t + b) * k / 2 + "px",
+  };
 }
 
 function resolveSettingIconUrl(label, idx) {
@@ -2522,7 +3507,9 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       if (changed) section.btn.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       if (reduced || !changed) return;
       nav.setAttribute("data-ef-node", "Main/TabsPC");
-      header.setAttribute("data-ef-node", "Main/TopNode");
+      // Keep the progress track and close button stationary between sections.
+      const topTarget = entering ? header : header.querySelector(".ef-gs-title-text");
+      topTarget?.setAttribute("data-ef-node", "Main/TopNode");
       options.setAttribute("data-ef-node", entering ? "Main/ContentNode" : "Main/ContentNode/SettingListNode");
       const stop = controller.anim.playClip(panelEl, entering ? "gamesetting_in" : "gamesetting_change", {
         baseline: "end", speed: 1,
@@ -2530,7 +3517,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       return () => {
         stop();
         nav.removeAttribute("data-ef-node");
-        header.removeAttribute("data-ef-node");
+        topTarget?.removeAttribute("data-ef-node");
         options.removeAttribute("data-ef-node");
       };
     }, [panelEl, nav, header, options, section?.btn, reduced]);
@@ -2561,53 +3548,17 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
     }
     const [home, setHome] = React.useState(() => initialSectionRef.current === null);
     const [rows, setRows] = React.useState(() => readSectionsFromPanel(panel));
-    const transitioningRef = React.useRef(false);
-    const transitionTimerRef = React.useRef(null);
-    const transitionAnimsRef = React.useRef([]);
-
-    const clearExitTransition = React.useCallback(() => {
-      if (transitionTimerRef.current !== null) {
-        window.clearTimeout(transitionTimerRef.current);
-        transitionTimerRef.current = null;
-      }
-      for (const a of transitionAnimsRef.current) {
-        try { a.cancel(); } catch {}
-      }
-      transitionAnimsRef.current.length = 0;
-      transitioningRef.current = false;
-      panel.removeAttribute("data-ef-settings-exit");
-    }, [panel]);
-
+    // Keep the outgoing surface alive only for the compositor crossfade.
+    const [cross, setCross] = React.useState(null);
+    const homeRef = React.useRef(home);
+    homeRef.current = home;
+    const finishCross = React.useCallback(() => setCross(null), []);
     const goHome = React.useCallback(() => {
-      if (home || transitioningRef.current) return;
-      if (cfg.motion === "reduced") {
-        setHome(true);
-        return;
-      }
-      transitioningRef.current = true;
-      panel.setAttribute("data-ef-settings-exit", "1");
-      const targets = [panel.querySelector(".AnXs9G_nav"), panel.querySelector(".AnXs9G_content")].filter(Boolean);
-      for (const el of targets) {
-        if (typeof el.animate === "function") {
-          try {
-            transitionAnimsRef.current.push(
-              el.animate(
-                [
-                  { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
-                  { opacity: 0, transform: "translate3d(0, 16px, 0) scale(0.95)" },
-                ],
-                { duration: 420, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-              ),
-            );
-          } catch {}
-        }
-      }
-      transitionTimerRef.current = window.setTimeout(() => {
-        clearExitTransition();
-        panel.setAttribute("data-ef-from-settings", "1");
-        setHome(true);
-      }, 430);
-    }, [home, cfg.motion, panel, clearExitTransition]);
+      if (home) return;
+      if (cfg.motion !== "reduced") panel.setAttribute("data-ef-from-settings", "1");
+      setCross(cfg.motion === "reduced" ? null : "watch");
+      setHome(true);
+    }, [home, cfg.motion, panel]);
 
     const restoreSurface = React.useCallback(() => {
       if (typeof document === "undefined") return;
@@ -2624,20 +3575,29 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
     }, [panel, restoreSurface]);
 
     const select = React.useCallback((label) => {
-      clearExitTransition();
       const list = readSectionsFromPanel(panel);
       const target = (label && matchSettingSection(list, label)) || list.find((r) => r.active) || list[0];
       if (!target) return;
       if (!target.active) target.btn.click();
-      panel.removeAttribute("data-ef-bridge-dark");
+      panel.removeAttribute("data-ef-from-settings");
+      if (homeRef.current) setCross(cfg.motion === "reduced" ? null : "settings");
       setHome(false);
-    }, [panel, clearExitTransition]);
+    }, [panel, cfg.motion]);
 
     React.useEffect(() => () => {
-      clearExitTransition();
-      panel.removeAttribute("data-ef-bridge-dark");
+      panel.removeAttribute("data-ef-from-settings");
       restoreSurface();
-    }, [clearExitTransition, panel, restoreSurface]);
+    }, [panel, restoreSurface]);
+
+    useLayout(() => {
+      panel.toggleAttribute("data-ef-mixing", !!cross);
+      const layers = panel.querySelectorAll(":scope > .AnXs9G_nav, :scope > .AnXs9G_content");
+      for (const el of layers) el.inert = home;
+      return () => {
+        panel.removeAttribute("data-ef-mixing");
+        for (const el of layers) el.inert = false;
+      };
+    }, [panel, home, cross]);
 
     useLayout(() => {
       const nav = panel.querySelector(".AnXs9G_navList");
@@ -2655,7 +3615,6 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       initialSectionRef.current = null;
       const target = (pending && matchSettingSection(list, pending)) || list.find((r) => r.active) || list[0];
       if (target && !target.active) target.btn.click();
-      panel.removeAttribute("data-ef-bridge-dark");
     }, [panel, rows]);
 
     useLayout(() => {
@@ -2693,9 +3652,12 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
         window.removeEventListener("keydown", escape, true);
       };
     }, [home, panel, goHome, select, onWatchHomeChange]);
-    return home
-      ? ReactDOM.createPortal(h(SettingsWatch, { open: true, onClose: close, busy, sections: rows, onSection: select, hostPanel: panel }), panel)
-      : h(GameSettingSidebar, { panelEl: panel, cfg, returnHome: goHome });
+    return h(React.Fragment, null,
+      (home || cross) && ReactDOM.createPortal(h(SettingsWatch, {
+        open: true, onClose: close, busy, sections: rows, onSection: select,
+        hostPanel: panel, cross, finishCross,
+      }), panel),
+      (!home || cross) && h(GameSettingSidebar, { panelEl: panel, cfg, returnHome: goHome }));
   }
 
   function RadialSettingsBridge({ busy, onWatchHomeChange }) {
@@ -2773,6 +3735,8 @@ function warmWatchTextures() {
   if (typeof window === "undefined" || !window.requestIdleCallback || typeof Image !== "function") return;
   if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
   const urls = [
+    "/endfield-theme/assets/img/bg_hud_settings_panel.png",
+    "/endfield-theme/assets/watch_sprites/region_map_mask.png",
     "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
     "/endfield-theme/assets/watch_sprites/ui_main_loop_bg.png",
     "/endfield-theme/assets/watch_sprites/ui_mid_ring.png",
@@ -2815,6 +3779,7 @@ function preloadWatchScene() {
       if (data && data.root) {
         cachedWatchScene = data;
         warmWatchTextures();
+        preloadWatchPlanet();
       }
       return cachedWatchScene;
     })
@@ -2922,7 +3887,9 @@ function makeWatchHubOverlay(React, controller) {
     return h("span", { className: "ef-ugui-banner-clock" }, clock);
   }
 
-  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection, hostPanel }) {
+  const WatchMap = makeWatchMap(React, LiveClock);
+
+  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection, hostPanel, cross, finishCross }) {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [mounted, setMounted] = React.useState(false);
     const [scene, setScene] = React.useState(() => cachedWatchScene);
@@ -2933,6 +3900,7 @@ function makeWatchHubOverlay(React, controller) {
     const [opAvatar, setOpAvatar] = React.useState("");
     const [avatarFailed, setAvatarFailed] = React.useState(false);
     const [recentSessions, setRecentSessions] = React.useState([]);
+    const mapRef = React.useRef(null);
     const stageRef = React.useRef(null);
     const backdropRef = React.useRef(null);
     const bgImgRef = React.useRef(null);
@@ -2995,15 +3963,10 @@ function makeWatchHubOverlay(React, controller) {
       cancelBackdropAnims();
     }, [cancelBackdropAnims]);
 
-    const requestClose = React.useCallback((afterFn, opts = {}) => {
+    const requestClose = React.useCallback((afterFn) => {
       if (closingRef.current || !mountedRef.current) return;
       closingRef.current = true;
       stopPlayback();
-      const speed = opts.speed || 1.0;
-      const keepBridge = !!opts.keepBackdropBridge;
-      if (keepBridge && hostPanel) {
-        hostPanel.setAttribute("data-ef-bridge-dark", "1");
-      }
       controller.audio.play("close");
       const finishClose = () => {
         if (!closingRef.current) return;
@@ -3012,37 +3975,33 @@ function makeWatchHubOverlay(React, controller) {
           window.clearTimeout(closeTimerRef.current);
           closeTimerRef.current = null;
         }
-        if (!keepBridge) {
-          // Hide the overlay synchronously BEFORE unmounting or clearing state,
-          // and never cancel fill:"forwards" watch_out WAAPI effects while still painted!
-          if (dialogRef.current) {
-            dialogRef.current.style.opacity = "0";
-            dialogRef.current.style.visibility = "hidden";
-            dialogRef.current.style.pointerEvents = "none";
-          }
-          mountedRef.current = false;
-          setMounted(false);
-          closeRef.current();
-          // Trigger the unobstructed 680ms workspace return animation AFTER Watch finishes closing.
-          if (typeof document !== "undefined") {
-            if (controller.getConfig().motion === "reduced" || typeof requestAnimationFrame !== "function") {
-              document.body?.removeAttribute("data-ef-surface-open");
-            } else {
-              requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
-            }
-          }
-          if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
-          focusRef.current = null;
-        } else {
-          stopPlayback();
+        // Hide the overlay synchronously BEFORE unmounting or clearing state,
+        // and never cancel fill:"forwards" watch_out WAAPI effects while still painted!
+        if (dialogRef.current) {
+          dialogRef.current.style.opacity = "0";
+          dialogRef.current.style.visibility = "hidden";
+          dialogRef.current.style.pointerEvents = "none";
         }
+        mountedRef.current = false;
+        setMounted(false);
+        closeRef.current();
+        // Trigger the unobstructed 680ms workspace return animation AFTER Watch finishes closing.
+        if (typeof document !== "undefined") {
+          if (controller.getConfig().motion === "reduced" || typeof requestAnimationFrame !== "function") {
+            document.body?.removeAttribute("data-ef-surface-open");
+          } else {
+            requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
+          }
+        }
+        if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
+        focusRef.current = null;
         if (typeof afterFn === "function") afterFn();
       };
       if (controller.getConfig().motion === "reduced" || !stageRef.current) {
         finishClose();
         return;
       }
-      const outMs = Math.round(320 / speed);
+      const outMs = 320;
       if (backdropRef.current?.animate) {
         try {
           backdropAnimsRef.current.push(
@@ -3063,9 +4022,9 @@ function makeWatchHubOverlay(React, controller) {
           );
         } catch {}
       }
-      closeTimerRef.current = window.setTimeout(finishClose, Math.round(420 / speed));
+      closeTimerRef.current = window.setTimeout(finishClose, 420);
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
-        baseline: "start", speed, keepFinalStyle: true, onComplete: finishClose,
+        baseline: "start", speed: 1, keepFinalStyle: true, onComplete: finishClose,
       });
     }, [stopPlayback, hostPanel]);
 
@@ -3081,7 +4040,7 @@ function makeWatchHubOverlay(React, controller) {
       if (!mountedRef.current && !onSection) focusRef.current = document.activeElement;
       setMounted(true);
       setPanels(readSidebarPanels());
-      setRecentSessions(readRecentSessions());
+      setRecentSessions(readWatchSessions(controller.getWatchServices()));
       setConvoTitle(readConversationTitle());
       const prof = readOperatorProfile();
       setOpName(prof.name);
@@ -3090,6 +4049,7 @@ function makeWatchHubOverlay(React, controller) {
       setPage(0);
       controller.audio.play("open");
       const onKey = (e) => {
+        if (dialogRef.current?.inert) return;
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
@@ -3155,7 +4115,7 @@ function makeWatchHubOverlay(React, controller) {
         if (!active || closingRef.current || !stageRef.current) return;
         if (dialog) dialog.style.opacity = "1";
         cancelBackdropAnims();
-        if (backdropRef.current?.animate) {
+        if (!fromSettings && backdropRef.current?.animate) {
           try {
             backdropAnimsRef.current.push(
               backdropRef.current.animate(
@@ -3165,7 +4125,7 @@ function makeWatchHubOverlay(React, controller) {
             );
           } catch {}
         }
-        if (bgImgRef.current?.animate) {
+        if (!fromSettings && bgImgRef.current?.animate) {
           try {
             backdropAnimsRef.current.push(
               bgImgRef.current.animate(
@@ -3175,6 +4135,7 @@ function makeWatchHubOverlay(React, controller) {
             );
           } catch {}
         }
+        mapRef.current?.deploy();
         stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
           baseline: "end",
           speed: 1.0,
@@ -3207,6 +4168,53 @@ function makeWatchHubOverlay(React, controller) {
       stopPlayback();
       if (!hostPanel && typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
     }, [stopPlayback, hostPanel]);
+
+    const interrupted = React.useRef(null);
+    useWatchLayout(() => {
+      const layer = dialogRef.current;
+      if (!cross || !mounted || !layer || (!scene && !loadFailed)) return;
+      const incoming = cross === "watch";
+      layer.inert = !incoming;
+      if (prefersStill || !layer.animate) {
+        layer.style.opacity = incoming ? "1" : "0";
+        finishCross();
+        return;
+      }
+      // Composite the outgoing frame once. Leave the workspace and the
+      // settings entrance clip running independently underneath it.
+      const paused = incoming ? [] : (stageRef.current?.getAnimations?.({subtree:true}) || [])
+        .filter(a => a.playState === "running" && a.effect?.getTiming().iterations === Infinity);
+      for (const anim of paused) anim.pause();
+      if (!incoming) mapRef.current?.suspend(true);
+      if (incoming) layer.focus({preventScroll:true});
+      const from = interrupted.current ?? (incoming ? 0 : 1);
+      interrupted.current = null;
+      const to = incoming ? 1 : 0;
+      const fade = layer.animate([{opacity:from}, {opacity:to}], {
+        duration: Math.max(90, Math.abs(to-from)*(incoming ? 260 : 220)),
+        easing: "cubic-bezier(.3,0,.22,1)", fill:"both",
+      });
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        layer.style.opacity = String(to);
+        finishCross();
+      };
+      fade.onfinish = finish;
+      const fallback = setTimeout(finish, 390);
+      return () => {
+        clearTimeout(fallback);
+        if (!done) {
+          interrupted.current = Number(getComputedStyle(layer).opacity);
+          for (const anim of paused) if (anim.playState === "paused") anim.play();
+          if (!incoming) mapRef.current?.suspend(false);
+        }
+        fade.onfinish = null;
+        fade.cancel();
+        layer.inert = false;
+      };
+    }, [cross, finishCross, mounted, scene, loadFailed, prefersStill]);
 
     const prevViewRef = React.useRef(null);
     useWatchLayout(() => {
@@ -3246,6 +4254,13 @@ function makeWatchHubOverlay(React, controller) {
       requestAnimationFrame(waitModalGone);
     }, []);
 
+    const navigateSession = React.useCallback((site) => {
+      if (closingRef.current) return;
+      controller.audio.play("click");
+      mapRef.current?.flyTo(site);
+      requestClose(() => runAfterClose(() => openWatchSession(controller.getWatchServices(), site.id)));
+    }, [requestClose, runAfterClose]);
+
     const triggerNewSession = React.useCallback(() => {
       requestClose(() => {
         runAfterClose(() => controller.triggerNewSessionCommand());
@@ -3256,13 +4271,12 @@ function makeWatchHubOverlay(React, controller) {
       (targetLabel) => {
         if (closingRef.current) return;
         if (onSection) {
-          if (prefersStill) onSection(targetLabel);
-          else requestClose(() => onSection(targetLabel), { speed: 1.15, keepBackdropBridge: true });
+          onSection(targetLabel);
         } else {
           requestClose(() => runAfterClose(() => controller.openSettings(targetLabel)));
         }
       },
-      [requestClose, runAfterClose, onSection, prefersStill],
+      [requestClose, runAfterClose, onSection],
     );
 
     const cyclePreset = React.useCallback(() => {
@@ -3355,7 +4369,8 @@ function makeWatchHubOverlay(React, controller) {
         },
         "Content/WatchNode/canvas_watch/HudBgShdow": { hideSelfImage: true },
         "Content/WatchNode/canvas_watch/FullScreenCloseBtn": {
-          zIndex: 0, quiet: true, className: "ef-ugui-backdrop", onClick: () => requestClose(),
+          // Empty viewport clicks still close Watch. Leave the dial accessible.
+          zIndex: 0, className: "ef-ugui-backdrop", styleOverride: { pointerEvents: "none" },
         },
         "Content/WatchNode/canvas_watch/CloseButtonNode": {
           zIndex: 7, label: "关闭 Watch（Esc）", onClick: () => requestClose(),
@@ -3400,7 +4415,6 @@ function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode/CharInfoBtnShadow/Btn/Icon": {
           spriteOverride: "sns_icon.png",
           preserveAspect: true,
-          styleOverride: { transform: "scale(0.68)" },
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode/CharInfoBtnShadow/Btn/Text": {
           textOverride: "新会话",
@@ -3411,7 +4425,6 @@ function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode/ActivityBtnShadow/Btn/Icon": {
           spriteOverride: "charfomation_icon.png",
           preserveAspect: true,
-          styleOverride: { transform: "scale(0.76)" },
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode/ActivityBtnShadow/Btn/Text": {
           textOverride: "Agent 预设",
@@ -3423,7 +4436,6 @@ function makeWatchHubOverlay(React, controller) {
           spriteUrl: "/endfield-theme/assets/img/icon_settings_video.png",
           colorOverride: [0.192, 0.192, 0.192, 1],
           preserveAspect: true,
-          styleOverride: { transform: "scale(0.66)" },
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode/GachaBtnShadow/Btn/Text": {
           textOverride: "配色·" + (PRESET_LABEL[cfg.preset] || "自动"),
@@ -3517,24 +4529,18 @@ function makeWatchHubOverlay(React, controller) {
                 h("span", null, "近期会话"),
                 h("span", null, recentSessions.length ? String(recentSessions.length) : "0"),
               ),
-              ...(recentSessions.length > 0
+              h("div", { className: "ef-map-list" }, ...(recentSessions.length > 0
                 ? recentSessions.map((sess) =>
                     h("button", {
-                      key: `rs-${sess.index}-${sess.title}`,
-                      type: "button",
+                      key: sess.id, type: "button",
                       className: sess.active ? "ef-ugui-session-btn active" : "ef-ugui-session-btn",
-                      onClick: (e) => {
-                        e.stopPropagation();
-                        controller.audio.play("click");
-                        requestClose(() => runAfterClose(() => {
-                          const liveRow = sess.el?.isConnected
-                            ? sess.el
-                            : ((sess.rowKey && document.querySelector('[data-row-key="' + CSS.escape(sess.rowKey) + '"]')) ||
-                              readRecentSessions().find((r) => r.title === sess.title || r.index === sess.index)?.el || null);
-                          if (liveRow instanceof HTMLElement) liveRow.click();
-                        }));
-                      },
+                      onPointerEnter: () => mapRef.current?.highlight(sess, true),
+                      onPointerLeave: () => mapRef.current?.highlight(null, true),
+                      onFocus: () => mapRef.current?.highlight(sess, true),
+                      onBlur: () => mapRef.current?.highlight(null, true),
+                      onClick: e => { e.stopPropagation(); navigateSession(sess); },
                     },
+                      h("span", { className: "ef-map-number", "aria-hidden": true }, sess.number),
                       h("span", { className: "ef-ugui-session-title" }, sess.title),
                       sess.time && h("span", { className: "ef-ugui-session-time" }, sess.time),
                     ),
@@ -3544,7 +4550,7 @@ function makeWatchHubOverlay(React, controller) {
                       key: "rs-empty",
                       className: "ef-ugui-session-empty",
                     }, "暂无近期会话"),
-                  ]),
+                  ])),
             ),
             h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle },
               ...["panels", "settings"].map((mode) => h("button", {
@@ -3569,21 +4575,10 @@ function makeWatchHubOverlay(React, controller) {
           ),
         },
         "Content/WatchNode/Map/RegionRoot": {
-          customOverlay: h("div", { className: "ef-ugui-center-map" },
-            h("img", {
-              src: "/endfield-theme/assets/img/common_deco_contour.png",
-              alt: "", className: "ef-ugui-map-bg",
-            }),
-            h("img", {
-              src: "/endfield-theme/assets/watch_sprites/ui_out1_ring.png",
-              alt: "", className: "ef-ugui-map-ring",
-            }),
-            h("div", { className: "ef-ugui-map-center" },
-              h("div", { className: "ef-ugui-map-badge" }, busy ? "任务执行中" : "塔卫二"),
-              h("div", { className: "ef-ugui-map-title" }, convoTitle),
-              h(LiveClock),
-            ),
-          ),
+          customOverlay: h(WatchMap, {
+            sessions: recentSessions, api: mapRef, navigate: navigateSession, reduced: prefersStill,
+            busy, title: convoTitle, create: triggerNewSession,
+          }),
         },
       };
 
@@ -3597,14 +4592,27 @@ function makeWatchHubOverlay(React, controller) {
         const base = "Content/WatchNode/canvas_watch/HudBgShdow/" + group + "/" + btn + "/Icon/";
         const iconSprite = btn === "TechtreeBtn" ? "adventurebook_icon.png" : "btn_techtree.png";
         b[base + "Light"] = { className: "ef-ugui-factory-light" };
-        b[base + "IconShadow"] = { spriteOverride: iconSprite, preserveAspect: true };
+        const box = watchIconBox(iconSprite, 42, 42);
+        box.left = box.left.replace("50%", btn === "TechtreeBtn" ? "47%" : "53%");
+        b[base + "IconShadow"] = { spriteOverride: iconSprite, preserveAspect: true, styleOverride: box };
         b[base + "IconShadow/" + (btn === "TechtreeBtn" ? "Icon " : "Icon")] = {
           spriteOverride: iconSprite,
+          styleOverride: { left: 0, top: 0, width: "100%", height: "100%" },
           preserveAspect: true,
           colorOverride: [0.10, 0.10, 0.10, 1],
         };
       }
 
+      // Keep the four asymmetric card backgrounds, align each foreground pair as a unit.
+      for (const [path, binding] of Object.entries(b)) {
+        if (!path.includes("/LeftBottomNode01/") || !/\/Btn\/Icon(01)?$/.test(path)) continue;
+        const compact = path.includes("/PurchaseNode/");
+        binding.styleOverride = watchIconBox(binding.spriteUrl || binding.spriteOverride || "purchase_icon.png", compact ? 56 : 66, compact ? 51 : 72);
+        const label = b[path.replace(/Icon(01)?$/, "Text")];
+        label.styleOverride = { width: "210px", height: "40px", left: "calc(50% - 105px)", top: compact ? "85px" : "115px", transform: "none" };
+        label.fontSizeOverride = 25;
+        label.className = "ef-ugui-card-label";
+      }
       const fActive = [];
       const hPaths = [
         "Content/WatchNode/ExploreRoot",
@@ -3646,18 +4654,19 @@ function makeWatchHubOverlay(React, controller) {
           preserveAspect: true,
           noMaskTint: true,
           className: "ef-ugui-tile-icon",
+          styleOverride: watchIconBox(item.spriteUrl || item.icon),
         };
         b[cellPath + "/Btn/Text"] = {
           textOverride: item.label,
           textColorOverride: [0.1, 0.11, 0.13, 1],
-          fontSizeOverride: item.label.length <= 4 ? 25 : item.label.length <= 6 ? 21 : 19,
+          fontSizeOverride: item.label.length > 9 ? 16 : 20,
           className: "ef-ugui-tile-label",
-          styleOverride: { width: "132px", left: "5.5px" },
+          styleOverride: { width: "127px", left: "calc(50% - 63.5px)", top: "88px", height: "40px", transform: "none" },
         };
       }
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
-    }, [scene, sections, panels, recentSessions, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
+    }, [scene, sections, panels, recentSessions, navigateSession, convoTitle, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
         cfg.customAvatar, cfg.customWatchBanner, opName, opAvatar, avatarFailed, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, toggleSfx, showToast, selectRightMode]);
 
@@ -3948,6 +4957,8 @@ const LOCALES = {
     customWatchBg: "Watch 菜单背景", customWatchBgDesc: "替换 Watch 终端界面的全屏背景图（PNG / JPG / WebP）。",
     customLandingBg: "新会话欢迎背景", customLandingBgDesc: "添加自定义场景图到新会话欢迎页背景。",
     customWatchBanner: "Watch 右上角横幅", customWatchBannerDesc: "替换 Watch 右上角宣传横幅图。",
+    assistantName: "助手名称", assistantNameDesc: "显示在每条回复上方，留空恢复 PRTS。", resetAssistant: "恢复默认",
+    customAssistantAvatar: "助手头像", customAssistantAvatarDesc: "仅用于聊天回复，建议使用方形图片。",
     customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
     chooseImage: "选择图片", clearImage: "恢复默认", uploading: "上传中…", uploadFailed: "上传失败",
     on: "开", off: "关", reset: "恢复默认设置",
@@ -3969,6 +4980,8 @@ const LOCALES = {
     customWatchBg: "Watch background", customWatchBgDesc: "Replace the Watch overlay backdrop image (PNG / JPG / WebP).",
     customLandingBg: "Welcome background", customLandingBgDesc: "Add a custom scene image to the new-session welcome stage.",
     customWatchBanner: "Watch top-right banner", customWatchBannerDesc: "Replace the banner card image in the Watch hub.",
+    assistantName: "Assistant name", assistantNameDesc: "Shown above replies. Clear to restore PRTS.", resetAssistant: "Reset",
+    customAssistantAvatar: "Assistant avatar", customAssistantAvatarDesc: "Used only for replies. A square image works best.",
     customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
     chooseImage: "Choose image", clearImage: "Reset", uploading: "Uploading…", uploadFailed: "Upload failed",
     on: "On", off: "Off", reset: "Restore defaults",
@@ -4067,6 +5080,22 @@ function makeSettingsPanel(React, controller, t) {
         }, t("clearImage"))));
   }
 
+  function AssistantName({ value }) {
+    const [draft, setDraft] = React.useState(null);
+    return h(React.Fragment, null,
+      h("input", {
+        type: "text", maxLength: 24, placeholder: "PRTS", value: draft ?? value,
+        className: "ef-pref-action", style: { width: "min(15em, 36vw)", cursor: "text", textTransform: "none" },
+        "aria-label": t("assistantName"),
+        onChange: e => setDraft(e.target.value),
+        onBlur: e => { save("assistantName", e.target.value.trim() || "PRTS"); setDraft(null); },
+        onKeyDown: e => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
+        },
+      }),
+      h("button", { type: "button", className: "ef-pref-action", onClick: () => save("assistantName", "PRTS") }, t("resetAssistant")));
+  }
+
   function SettingsPanel() {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [unavailable, setUnavailable] = React.useState(false);
@@ -4127,6 +5156,11 @@ function makeSettingsPanel(React, controller, t) {
         toggle("sfxEnabled", null, action("testSfx", () => controller.audio.play("complete"), !cfg.enabled || !cfg.sfxEnabled)),
         slider("sfxVolume", cfg.sfxEnabled)),
       group("mediaGroup",
+        row("assistantName", h(AssistantName, { value: cfg.assistantName }), "assistantNameDesc"),
+        h(MediaPicker, {
+          slot: "assistantAvatar", field: "customAssistantAvatar", value: cfg.customAssistantAvatar,
+          defaultPreview: "/endfield-theme/assets/img/avatar_prts.png", isAvatar: true,
+        }),
         h(MediaPicker, {
           slot: "watchBg", field: "customWatchBg", value: cfg.customWatchBg,
           defaultPreview: "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
@@ -4160,6 +5194,7 @@ function makeQuickToggle(React, controller, t) {
     const title = t(enabled ? "quickOn" : "quickOff");
     return h("button", {
       type: "button", className: "ef-quick-toggle", "data-active": enabled ? "1" : "0",
+      "data-wide": wide ? "1" : "0",
       title, "aria-label": title, "aria-pressed": enabled,
       onClick: () => controller.updateConfig({ enabled: !enabled }),
     }, h("span", { className: "ef-quick-dot" }), wide && h("span", null, t("quickLabel")));
@@ -4192,6 +5227,7 @@ function makeLanding(React, ReactDOM, controller) {
     const anchor = React.useRef(null);
     const scenery = React.useRef(null);
     const imgRef = React.useRef(null);
+    const prevImgRef = React.useRef(null);
     const pending = React.useRef(null);
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
@@ -4211,7 +5247,7 @@ function makeLanding(React, ReactDOM, controller) {
     const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
     const scene = scenes[index];
     const nextScene = scenes[(index + 1) % scenes.length];
-    const [prevImage, setPrevImage] = React.useState("");
+    const [prevScene, setPrevScene] = React.useState(null);
     const fadeTimerRef = React.useRef(null);
     React.useEffect(() => controller.subscribe(setCfg), []);
     useLayout(() => {
@@ -4234,49 +5270,107 @@ function makeLanding(React, ReactDOM, controller) {
       return controller.anim.playClip(scenery.current, "prts_in", { baseline: "end" });
     }, [live, pane, cfg.motion]);
     useLayout(() => {
-      if (!live || !pane || cfg.motion === "reduced" || !imgRef.current?.animate) return;
-      const anim = imgRef.current.animate(
-        [{ opacity: 0, transform: "scale(1.03) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-        { duration: 380, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+      if (!live || !pane || !prevScene) return;
+      if (cfg.motion === "reduced" || !imgRef.current?.animate) {
+        setPrevScene(null);
+        return;
+      }
+      const duration = 420;
+      const easing = "cubic-bezier(0.16, 0.88, 0.24, 1)";
+      const incoming = imgRef.current.animate(
+        [
+          { opacity: 0, transform: "translate3d(18px, 0, 0) scale(1.03) translateZ(0)" },
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
+        ],
+        { duration, easing, fill: "both" },
       );
-      return () => anim.cancel();
-    }, [scene.image, live, pane, cfg.motion]);
+      const outgoing = prevImgRef.current?.animate?.(
+        [
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
+          { opacity: 0, transform: "translate3d(-12px, 0, 0) scale(1.015) translateZ(0)" },
+        ],
+        { duration, easing, fill: "both" },
+      );
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        imgRef.current?.setAttribute("data-ready", "1");
+        if (fadeTimerRef.current !== null) {
+          window.clearTimeout(fadeTimerRef.current);
+          fadeTimerRef.current = null;
+        }
+        setPrevScene(null);
+      };
+      incoming.onfinish = finish;
+      fadeTimerRef.current = window.setTimeout(finish, duration + 60);
+      return () => {
+        done = true;
+        if (fadeTimerRef.current !== null) {
+          window.clearTimeout(fadeTimerRef.current);
+          fadeTimerRef.current = null;
+        }
+        incoming.onfinish = null;
+        incoming.cancel();
+        outgoing?.cancel?.();
+      };
+    }, [scene.image, prevScene, live, pane, cfg.motion]);
     React.useEffect(() => () => {
       pending.current = null;
-      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
-    }, [live, index]);
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+    }, []);
 
     // Keep the visible plate until the *requested* replacement has decoded.
     // A rapid double-click cannot enqueue a second multi-megabyte decode.
     const switchScene = async () => {
       if (pending.current) return;
+      const target = nextScene;
+      const from = scene;
       const img = new Image();
       pending.current = img;
       img.decoding = "async";
-      img.src = nextScene.image;
+      img.src = target.image;
       try { await img.decode(); } catch {
         if (pending.current === img) pending.current = null;
         return;
       }
       if (pending.current !== img) return;
       pending.current = null;
-      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
-      setPrevImage(scene.image);
-      select(nextScene.id);
-      try { localStorage.setItem("ef-landing-scene", nextScene.id); } catch {}
-      fadeTimerRef.current = window.setTimeout(() => {
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
         fadeTimerRef.current = null;
-        setPrevImage("");
-      }, 400);
+      }
+      setPrevScene({ id: from.id, image: from.image });
+      select(target.id);
+      try { localStorage.setItem("ef-landing-scene", target.id); } catch {}
     };
 
     if (!live) return null;
     return h(React.Fragment, null,
       pane && ReactDOM.createPortal(
         h("div", { className: "ef-scenery", ref: scenery, "data-scene": scene.id, "aria-hidden": true },
-          prevImage && h("img", { className: "ef-landscape ef-landscape-prev", alt: "", src: prevImage, decoding: "async" }),
-          h("img", { key: scene.image, ref: imgRef, className: "ef-landscape", alt: "", src: scene.image,
-            decoding: "async", onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1") }),
+          prevScene && h("img", {
+            key: "prev-" + prevScene.image,
+            ref: prevImgRef,
+            className: "ef-landscape ef-landscape-prev ef-landscape-switching",
+            "data-scene": prevScene.id,
+            alt: "",
+            src: prevScene.image,
+            decoding: "async",
+          }),
+          h("img", {
+            key: scene.image,
+            ref: imgRef,
+            className: prevScene ? "ef-landscape ef-landscape-switching" : "ef-landscape",
+            "data-scene": scene.id,
+            alt: "",
+            src: scene.image,
+            decoding: "async",
+            onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1"),
+          }),
           h("img", { className: "ef-title-art", "data-ef-node": "Main/PRTSBase/Top", alt: "", src: "/endfield-theme/assets/img/login_logo01.png" })
         ), pane),
       h("span", { className: "ef-hero-emblem", ref: anchor },
@@ -4450,13 +5544,15 @@ body[data-ef-fonts="full"] .ef-gs-sidebar-foot button:first-child {
 }
 .ef-gs-top-header {
   order: -1;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   gap: clamp(16px, 2.8vw, 44px);
   align-items: center;
 }
 .ef-gs-title-text {
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
   color: var(--ef-text);
   font-size: clamp(19px, 1.6vw, 28px);
@@ -4479,6 +5575,7 @@ body[data-ef-fonts="full"] .ef-gs-loadbar, body[data-ef-fonts="full"] .ef-pref-l
   font-family: 'EF-Bender', monospace;
   font-weight: 700;
 }
+.ef-gs-loadbar > span { flex: 0 0 1.4em; text-align: center; }
 .ef-gs-loadbar span:first-child { color: var(--ef-text); }
 .ef-gs-loadbar-track {
   flex: 1;
@@ -4685,28 +5782,18 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 }
 
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
-@keyframes ef-settings-plate-in {
-  from { opacity: 0; transform: scale(0.965); }
-  to { opacity: 1; transform: scale(1); }
-}
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
-.AnXs9G_panel[data-ef-watch-home] {
+.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) {
   background: transparent !important;
 }
-.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]) > .AnXs9G_mask {
+.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]:not([data-ef-mixing])) > .AnXs9G_mask {
   background: transparent !important;
 }
-.AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-bridge-dark="1"], [data-ef-settings-exit="1"]) > .AnXs9G_mask {
-  background: #0b1015 !important;
-}
-body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open="1"]:not([data-ef-watch-home]) {
-  animation: ef-settings-plate-in 340ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
-}
-.AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
+.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
-.AnXs9G_panel[data-ef-watch-home] > .ef-wpc-overlay {
+.AnXs9G_panel[data-ef-radial-open="1"] > .ef-wpc-overlay {
   position: absolute; inset: 0; z-index: 2;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.ef-pref-row,.ef-pref-options button,.ef-pref-switch button,.AnXs9G_navCell,.ef-hud-btn,.wtg9ga_panelRow,.wnFoaW_sessionRow,.GRgSLq_primary,.an3WzG_tab,.ef-ugui-btab,.ef-enter-watch) {
@@ -4813,7 +5900,14 @@ function buildWatchPolish() {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ef-ugui-tile-label .ef-ugui-text { letter-spacing: -.02em; }
+.ef-ugui-tile-label .ef-ugui-text, .ef-ugui-card-label .ef-ugui-text {
+  letter-spacing: 0; line-height: 1.15;
+  align-items: center !important; justify-content: center !important; text-align: center !important;
+}
+.ef-ugui-tile-label .ef-ugui-text > span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; overflow-wrap: anywhere; max-height: 100%;
+}
 .ef-ugui-tile > [data-ef-node$="/Btn"] > .ef-ugui-img { opacity: .9 !important; }
 .ef-ugui-factory-light { opacity: .23; }
 .ef-ugui-clickable:is(:hover,:focus-visible) .ef-ugui-factory-light { opacity: .9; }
@@ -4825,58 +5919,151 @@ function buildWatchPolish() {
 }
 .ef-ugui-mirrored-plane .ef-ugui-img { transform: scaleY(-1); }
 .ef-ugui-mirrored-plane > .ef-ugui-node > .ef-ugui-img { opacity: .58; }
+/* The inner dial is offset above the Prefab's RegionRoot origin. */
 .ef-ugui-center-map {
-  width: 732px;
-  height: 732px;
-  background: radial-gradient(circle, rgba(12,17,21,.77) 0%, rgba(12,17,21,.61) 38%, rgba(12,17,21,.15) 67%);
-}
-.ef-ugui-map-bg {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: .17;
-  filter: none;
-}
-.ef-ugui-map-ring {
-  opacity: .34;
-  inset: 64px;
-  width: calc(100% - 128px);
-  height: calc(100% - 128px);
-}
-.ef-ugui-map-center {
   position: absolute;
-  top: 50%;
+  top: calc(50% - 38px);
   left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  width: 410px;
-  text-shadow: 0 2px 8px #000;
+  width: 518px;
+  height: 518px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  color: #fff;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  text-align: center;
 }
-.ef-ugui-map-badge {
-  display: block;
-  font-size: 21px;
-  letter-spacing: .1em;
-  color: #f6df27;
-  line-height: 26px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-weight: 700;
+.ef-map-field {
+  position: absolute; inset: 0; border-radius: 50%; overflow: visible;
+  isolation: isolate; pointer-events: auto; touch-action: none;
+  cursor: grab; overscroll-behavior: contain;
 }
-.ef-ugui-map-title {
-  margin: 67px auto 8px;
-  max-width: 380px;
-  font-size: 28px;
-  line-height: 1.25;
-  letter-spacing: .03em;
+/* The Prefab's alpha mask has a shorter lower lip. Center its opaque
+   footprint on the dial, leaving pins and hit targets outside the mask. */
+.ef-map-field canvas, .ef-map-field .ef-map-horizon {
+  mask: url('/endfield-theme/assets/watch_sprites/region_map_mask.png') center calc(50% + 17px) / 106% 112% no-repeat;
+}
+.ef-ugui-center-map[data-renderer="static"] .ef-map-horizon {
+  background: #162129 url('/endfield-theme/assets/img/common_deco_contour.png') center / cover;
+}
+.ef-map-field[data-drag] { cursor: grabbing; }
+.ef-map-field canvas, .ef-map-horizon {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  width: var(--ef-map-extent); height: var(--ef-map-extent); pointer-events: none;
+}
+.ef-map-horizon {
+  background: linear-gradient(180deg, rgba(5,12,15,.52), transparent 28%);
+}
+.ef-map-sites { position: absolute; inset: 0; pointer-events: none; }
+.ef-map-sites button { pointer-events: auto; }
+.ef-orbit-anchor {
+  position: absolute; left: -10px; top: -10px; width: 20px; height: 20px;
+  box-sizing: border-box; border: 2px solid #ffed46; border-radius: 50%;
+  pointer-events: none; opacity: 0; box-shadow: 0 0 0 1px #1119, inset 0 0 0 1px #1119;
+}
+.ef-orbit-anchor::after {
+  content: ""; position: absolute; inset: 4px; background: #ffe823;
+  box-shadow: 0 0 5px #2e1d08; border-radius: 50%;
+}
+.ef-map-heading {
+  position: absolute; left: 50%; top: -62px; transform: translateX(-50%);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 22px; letter-spacing: .09em;
+  background: linear-gradient(90deg, transparent, #070c12a6 24% 76%, transparent);
+  padding: 4px 46px;
+  color: #ffe638; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 1px 4px #020507;
 }
 .ef-ugui-banner-clock {
-  font-variant-numeric: tabular-nums;
-  font-size: 17px;
-  color: rgba(247,247,245,.86);
-  letter-spacing: .14em;
+  margin-left: 12px; padding-left: 12px; border-left: 1px solid #ffffff85;
+  font: 600 15px/1 'EF-Orbitron', monospace; font-variant-numeric: tabular-nums;
+  color: #fff; letter-spacing: .09em;
 }
+.ef-map-field .ef-map-pin {
+  --signal: #f6f8f7;
+  position: absolute; left: -30px; top: -54px; width: 60px; height: 70px;
+  padding: 0; border: none; appearance: none; background: transparent;
+  color: var(--signal); cursor: pointer; outline: none;
+  pointer-events: auto; touch-action: manipulation; visibility: hidden;
+}
+.ef-map-pin[data-below] { top: -16px; }
+.ef-map-pin[aria-current=true], .ef-map-pin[data-preview], .ef-map-pin:focus-visible {
+  --signal: #ffe724; z-index: 2;
+}
+.ef-map-pin[data-preview], .ef-map-pin:focus-visible { z-index: 3; }
+.ef-map-base, .ef-map-mast { position: absolute; left: 50%; pointer-events: none; }
+.ef-map-base {
+  top: 54px; width: 30px; height: 16px; transform: translate(-50%, -50%);
+  border: 2px solid currentColor; border-radius: 50%; box-shadow: 0 1px 4px #101519;
+  background: rgba(9,15,18,.55);
+}
+.ef-map-pin[data-below] .ef-map-base { top: 16px; }
+.ef-map-base::before {
+  content: ""; position: absolute; inset: 3px 7px; background: currentColor;
+  border-radius: 50%;
+}
+.ef-map-mast {
+  top: 0; height: 54px; width: 2px; transform: translateX(-50%);
+  background: currentColor; box-shadow: 0 1px 4px #000;
+}
+.ef-map-mast span {
+  display: grid; place-items: center; position: absolute; left: -18px; width: 38px; height: 28px;
+  color: #0c1518; background: var(--signal); font: 700 19px/1 'EF-Bender', monospace;
+  box-shadow: 0 2px 6px #0610199c;
+}
+.ef-map-pin[data-below] .ef-map-mast { top: 16px; }
+.ef-map-pin[data-below] .ef-map-mast span { bottom: 0; }
+.ef-map-pin:is([data-preview],:focus-visible) .ef-map-mast span {
+  outline: 2px solid var(--signal); outline-offset: 4px;
+}
+.ef-map-pin[aria-current=true] .ef-map-base::after {
+  content: ""; position: absolute; inset: -6px -10px;
+  border: 1.5px solid currentColor; border-radius: 50%;
+}
+.ef-map-readout {
+  position: absolute; top: calc(100% + 20px); left: 50%;
+  width: 470px; transform: translateX(-50%);
+  text-shadow: 0 2px 5px #050709, 0 0 12px #060b10;
+  background: linear-gradient(90deg, transparent, #0a1016a8 22% 78%, transparent);
+  padding: 6px 0 8px;
+}
+.ef-map-caption {
+  max-width: 408px; margin: auto; font-weight: 700; font-size: 26px;
+  line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.ef-map-help { font-size: 15px; color: #e2e6e7; letter-spacing: .06em; margin-top: 5px; }
+.ef-map-empty {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  color: #13191b; background: #ffe724; font-weight: 700; font-size: 21px;
+  border: none; padding: 9px 20px; cursor: pointer;
+}
+.ef-ugui-session-btn[data-preview] { background: #ffe72430; border-left-color: #ffe724; }
+.ef-map-number { color: #d1d7d7; font: 700 15px 'EF-Bender', monospace; }
+.ef-ugui-session-btn:is([data-preview],.active) .ef-map-number { color: #ffe724; }
+@media (prefers-reduced-motion: no-preference) {
+  .ef-ugui-center-map[data-deploy="waiting"] { opacity: 0; pointer-events: none; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-field {
+    animation: ef-map-deploy 680ms both cubic-bezier(.19,.78,.24,1);
+  }
+  .ef-ugui-center-map[data-deploy="running"] :is(.ef-map-heading,.ef-map-readout) {
+    animation: ef-map-pin-rise 320ms 270ms both var(--ef-ease-out);
+  }
+  body:not([data-ef-motion="reduced"]) .ef-map-mast span { transition: background-color .12s; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin {
+    animation: ef-map-pin-rise 260ms 330ms both var(--ef-ease-out);
+  }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(2n) { animation-delay: 425ms; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(3n) { animation-delay: 500ms; }
+  .ef-ugui-center-map[data-deploy="running"] .ef-map-pin[aria-current=true] { animation-delay: 240ms; }
+  body:not([data-ef-motion="reduced"]) .ef-ugui-center-map[data-flying] {
+    animation: ef-map-away 320ms both;
+  }
+  .ef-ugui-center-map[data-flying] .ef-map-pin:not([data-preview]),
+  .ef-ugui-center-map[data-flying] .ef-map-readout { opacity: 0; transition: opacity .14s; }
+}
+@keyframes ef-map-pin-rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: none; } }
+@keyframes ef-map-deploy { from { opacity: 0; transform: scale(.68); } 52% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes ef-map-away { 0%, 48% { opacity: 1; } 100% { opacity: 0; } }
+
 .ef-ugui-operator-card {
   inset: 3px auto auto 10px;
   width: 386px;
@@ -4951,6 +6138,14 @@ function buildWatchPolish() {
   flex-direction: column;
   justify-content: space-between;
   gap: 3px;
+}
+.ef-map-list {
+  display: grid; grid-auto-rows: calc((100% - 6px) / 3); gap: 3px;
+  position: relative; flex: 1 1 0; min-height: 0; min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden auto; scrollbar-width: thin;
+  scrollbar-color: #eada3c88 transparent; overscroll-behavior: contain;
+  pointer-events: auto;
 }
 .ef-ugui-session-hdr {
   display: flex;
@@ -5052,8 +6247,7 @@ function buildWatchPolish() {
   .ef-ugui-op-name { font-size: 30px; }
   .ef-ugui-op-status, .ef-ugui-banner-clock { font-size: 21px; }
   .ef-ugui-btab, .ef-ugui-btab.active { font-size: 22px; }
-  .ef-ugui-map-title { font-size: 33px; }
-  .ef-ugui-map-badge { font-size: 23px; }
+  .ef-map-caption { font-size: 28px; }
 }
 `;
 }
@@ -5081,6 +6275,8 @@ const DEFAULT_CFG = {
   customLandingBg: "",
   customWatchBanner: "",
   customAvatar: "",
+  assistantName: "PRTS",
+  customAssistantAvatar: "",
 };
 
 const STORAGE_KEY = "dsh_endfield_theme_cfg_v2";
@@ -5120,7 +6316,16 @@ function createPlugin(React, ReactDOM) {
       let saving = false;
       let pendingSection = null;
       let shortcutsSvc = null;
+      let watchServices = null;
       if (typeof ctx.inject === "function") {
+        ctx.inject(["uiWorkspace", "sessions", "workspaces"], (scope) => {
+          const uiWorkspace = scope.get("uiWorkspace");
+          const sessions = scope.get("sessions");
+          const workspaces = scope.get("workspaces");
+          if (!uiWorkspace?.openSession || !sessions?.list || !workspaces?.list) return;
+          watchServices = { uiWorkspace, sessions, workspaces };
+          scope.effect(() => () => { watchServices = null; });
+        });
         ctx.inject(["shortcuts"], (scope) => {
           shortcutsSvc = scope?.shortcuts || null;
           if (typeof scope?.effect === "function") {
@@ -5148,6 +6353,22 @@ function createPlugin(React, ReactDOM) {
 
       // A slider can produce dozens of values per second. Keep the final value,
       // and never let an older POST finish after the next one.
+      const mediaFields = {
+        watchBg: "customWatchBg", landingBg: "customLandingBg", watchBanner: "customWatchBanner",
+        avatar: "customAvatar", assistantAvatar: "customAssistantAvatar",
+      };
+      const applyMedia = (slot, data) => {
+        const key = mediaFields[slot];
+        if (!key || disposed) return;
+        const prev = cfg;
+        cfg = { ...cfg, [key]: data.config[key] };
+        // A pending full-config POST must also include the new media URL.
+        if (pendingSave || saving) pendingSave = cfg;
+        revision++;
+        saveLocalFallback(cfg);
+        syncDomAndTheme(prev);
+        notify();
+      };
       const flushConfig = async () => {
         clearTimeout(saveTimer);
         saveTimer = null;
@@ -5185,6 +6406,8 @@ function createPlugin(React, ReactDOM) {
       function resetDom(body) {
         for (const name of domKeys) body.removeAttribute("data-ef-" + name);
         body.style.removeProperty("--ef-grid-alpha");
+        body.style.removeProperty("--ef-assistant-name");
+        body.style.removeProperty("--ef-assistant-avatar");
       }
       const syncDomAndTheme = (prev) => {
         const motion = effectiveConfig().motion;
@@ -5197,7 +6420,7 @@ function createPlugin(React, ReactDOM) {
           preloadWatchScene();
         }
         if (cfg.enabled && cfg.sfxEnabled && (!prev?.enabled || !prev.sfxEnabled)) audio.preloadCore();
-        if (!cfg.enabled && prev?.enabled) anim.disposeAll();
+        if (!cfg.enabled && prev?.enabled) { anim.disposeAll(); releaseWatchTerrain(); }
         if (typeof document !== "undefined" && document.body) {
           const b = document.body;
           if (cfg.enabled) {
@@ -5208,6 +6431,13 @@ function createPlugin(React, ReactDOM) {
             setFlag(b, "motion", motion);
             setFlag(b, "fonts", cfg.fonts);
             setFlag(b, "hero", cfg.heroStage ? "1" : "0");
+            if (!prev?.enabled || prev.assistantName !== cfg.assistantName) {
+              b.style.setProperty("--ef-assistant-name", JSON.stringify(cfg.assistantName || "PRTS"));
+            }
+            if (!prev?.enabled || prev.customAssistantAvatar !== cfg.customAssistantAvatar) {
+              if (cfg.customAssistantAvatar) b.style.setProperty("--ef-assistant-avatar", "url(" + JSON.stringify(cfg.customAssistantAvatar) + ")");
+              else b.style.removeProperty("--ef-assistant-avatar");
+            }
             if (!prev?.enabled || prev.gridCanvas !== cfg.gridCanvas || prev.gridOpacity !== cfg.gridOpacity) {
               b.style.setProperty("--ef-grid-alpha", String(cfg.gridCanvas ? cfg.gridOpacity * 0.15 : 0));
             }
@@ -5256,6 +6486,7 @@ function createPlugin(React, ReactDOM) {
         anim,
         audio,
         getConfig: effectiveConfig,
+        getWatchServices: () => watchServices,
         shouldShowBoot: () => cfg.enabled && cfg.bootIntro && !bootShown && effectiveConfig().motion !== "reduced",
         markBootDone: () => {
           bootShown = true;
@@ -5348,13 +6579,7 @@ function createPlugin(React, ReactDOM) {
           saveTimer = setTimeout(flushConfig, 160);
         },
         resetConfig: async () => {
-          const slots = [
-            ["watchBg", "customWatchBg"],
-            ["landingBg", "customLandingBg"],
-            ["watchBanner", "customWatchBanner"],
-            ["avatar", "customAvatar"],
-          ];
-          for (const [slot, key] of slots) {
+          for (const [slot, key] of Object.entries(mediaFields)) {
             if (cfg[key]) await controller.clearMedia(slot);
           }
           controller.updateConfig({ ...DEFAULT_CFG });
@@ -5373,12 +6598,7 @@ function createPlugin(React, ReactDOM) {
             if (!res.ok || !data?.ok || !data?.config) {
               return { ok: false, error: data?.error || `HTTP ${res.status}` };
             }
-            const prev = cfg;
-            cfg = { ...DEFAULT_CFG, ...data.config };
-            revision++;
-            saveLocalFallback(cfg);
-            syncDomAndTheme(prev);
-            notify();
+            applyMedia(slot, data);
             return { ok: true, url: data.url };
           } catch (err) {
             return { ok: false, error: String(err?.message || err) };
@@ -5392,12 +6612,7 @@ function createPlugin(React, ReactDOM) {
             });
             const data = await res.json().catch(() => null);
             if (res.ok && data?.config) {
-              const prev = cfg;
-              cfg = { ...DEFAULT_CFG, ...data.config };
-              revision++;
-              saveLocalFallback(cfg);
-              syncDomAndTheme(prev);
-              notify();
+              applyMedia(slot, data);
               return { ok: true };
             }
           } catch {}
@@ -5462,6 +6677,7 @@ function createPlugin(React, ReactDOM) {
           disposeTokens = null;
           activePreset = null;
           anim.disposeAll();
+          releaseWatchTerrain();
           audio.dispose();
           if (typeof document !== "undefined" && document.body) resetDom(document.body);
         };

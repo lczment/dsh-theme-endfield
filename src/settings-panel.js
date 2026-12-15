@@ -17,6 +17,8 @@ export const LOCALES = {
     customWatchBg: "Watch 菜单背景", customWatchBgDesc: "替换 Watch 终端界面的全屏背景图（PNG / JPG / WebP）。",
     customLandingBg: "新会话欢迎背景", customLandingBgDesc: "添加自定义场景图到新会话欢迎页背景。",
     customWatchBanner: "Watch 右上角横幅", customWatchBannerDesc: "替换 Watch 右上角宣传横幅图。",
+    assistantName: "助手名称", assistantNameDesc: "显示在每条回复上方，留空恢复 PRTS。", resetAssistant: "恢复默认",
+    customAssistantAvatar: "助手头像", customAssistantAvatarDesc: "仅用于聊天回复，建议使用方形图片。",
     customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
     chooseImage: "选择图片", clearImage: "恢复默认", uploading: "上传中…", uploadFailed: "上传失败",
     on: "开", off: "关", reset: "恢复默认设置",
@@ -38,6 +40,8 @@ export const LOCALES = {
     customWatchBg: "Watch background", customWatchBgDesc: "Replace the Watch overlay backdrop image (PNG / JPG / WebP).",
     customLandingBg: "Welcome background", customLandingBgDesc: "Add a custom scene image to the new-session welcome stage.",
     customWatchBanner: "Watch top-right banner", customWatchBannerDesc: "Replace the banner card image in the Watch hub.",
+    assistantName: "Assistant name", assistantNameDesc: "Shown above replies. Clear to restore PRTS.", resetAssistant: "Reset",
+    customAssistantAvatar: "Assistant avatar", customAssistantAvatarDesc: "Used only for replies. A square image works best.",
     customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
     chooseImage: "Choose image", clearImage: "Reset", uploading: "Uploading…", uploadFailed: "Upload failed",
     on: "On", off: "Off", reset: "Restore defaults",
@@ -136,6 +140,22 @@ export function makeSettingsPanel(React, controller, t) {
         }, t("clearImage"))));
   }
 
+  function AssistantName({ value }) {
+    const [draft, setDraft] = React.useState(null);
+    return h(React.Fragment, null,
+      h("input", {
+        type: "text", maxLength: 24, placeholder: "PRTS", value: draft ?? value,
+        className: "ef-pref-action", style: { width: "min(15em, 36vw)", cursor: "text", textTransform: "none" },
+        "aria-label": t("assistantName"),
+        onChange: e => setDraft(e.target.value),
+        onBlur: e => { save("assistantName", e.target.value.trim() || "PRTS"); setDraft(null); },
+        onKeyDown: e => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
+        },
+      }),
+      h("button", { type: "button", className: "ef-pref-action", onClick: () => save("assistantName", "PRTS") }, t("resetAssistant")));
+  }
+
   function SettingsPanel() {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [unavailable, setUnavailable] = React.useState(false);
@@ -196,6 +216,11 @@ export function makeSettingsPanel(React, controller, t) {
         toggle("sfxEnabled", null, action("testSfx", () => controller.audio.play("complete"), !cfg.enabled || !cfg.sfxEnabled)),
         slider("sfxVolume", cfg.sfxEnabled)),
       group("mediaGroup",
+        row("assistantName", h(AssistantName, { value: cfg.assistantName }), "assistantNameDesc"),
+        h(MediaPicker, {
+          slot: "assistantAvatar", field: "customAssistantAvatar", value: cfg.customAssistantAvatar,
+          defaultPreview: "/endfield-theme/assets/img/avatar_prts.png", isAvatar: true,
+        }),
         h(MediaPicker, {
           slot: "watchBg", field: "customWatchBg", value: cfg.customWatchBg,
           defaultPreview: "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
@@ -229,6 +254,7 @@ export function makeQuickToggle(React, controller, t) {
     const title = t(enabled ? "quickOn" : "quickOff");
     return h("button", {
       type: "button", className: "ef-quick-toggle", "data-active": enabled ? "1" : "0",
+      "data-wide": wide ? "1" : "0",
       title, "aria-label": title, "aria-pressed": enabled,
       onClick: () => controller.updateConfig({ enabled: !enabled }),
     }, h("span", { className: "ef-quick-dot" }), wide && h("span", null, t("quickLabel")));

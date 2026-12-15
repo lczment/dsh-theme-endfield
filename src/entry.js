@@ -8,6 +8,7 @@ import { makeBrandMark, makeBrandName } from "./brand-slots.js";
 import { matchSettingSection, preloadWatchScene, readSectionsFromPanel } from "./radial-settings.js";
 import { makeLanding } from "./landing.js";
 import { buildSettingsPolish } from "./settings-polish.js";
+import { releaseWatchTerrain } from "./watch-map.js";
 import { buildWatchPolish } from "./watch-polish.js";
 import { makeHudOverlay } from "./hud-overlay.js";
 import { LOCALES, makeQuickToggle, makeSettingsPanel } from "./settings-panel.js";
@@ -31,6 +32,8 @@ const DEFAULT_CFG = {
   customLandingBg: "",
   customWatchBanner: "",
   customAvatar: "",
+  assistantName: "PRTS",
+  customAssistantAvatar: "",
 };
 
 const STORAGE_KEY = "dsh_endfield_theme_cfg_v2";
@@ -70,7 +73,16 @@ export function createPlugin(React, ReactDOM) {
       let saving = false;
       let pendingSection = null;
       let shortcutsSvc = null;
+      let watchServices = null;
       if (typeof ctx.inject === "function") {
+        ctx.inject(["uiWorkspace", "sessions", "workspaces"], (scope) => {
+          const uiWorkspace = scope.get("uiWorkspace");
+          const sessions = scope.get("sessions");
+          const workspaces = scope.get("workspaces");
+          if (!uiWorkspace?.openSession || !sessions?.list || !workspaces?.list) return;
+          watchServices = { uiWorkspace, sessions, workspaces };
+          scope.effect(() => () => { watchServices = null; });
+        });
         ctx.inject(["shortcuts"], (scope) => {
           shortcutsSvc = scope?.shortcuts || null;
           if (typeof scope?.effect === "function") {
@@ -98,6 +110,22 @@ export function createPlugin(React, ReactDOM) {
 
       // A slider can produce dozens of values per second. Keep the final value,
       // and never let an older POST finish after the next one.
+      const mediaFields = {
+        watchBg: "customWatchBg", landingBg: "customLandingBg", watchBanner: "customWatchBanner",
+        avatar: "customAvatar", assistantAvatar: "customAssistantAvatar",
+      };
+      const applyMedia = (slot, data) => {
+        const key = mediaFields[slot];
+        if (!key || disposed) return;
+        const prev = cfg;
+        cfg = { ...cfg, [key]: data.config[key] };
+        // A pending full-config POST must also include the new media URL.
+        if (pendingSave || saving) pendingSave = cfg;
+        revision++;
+        saveLocalFallback(cfg);
+        syncDomAndTheme(prev);
+        notify();
+      };
       const flushConfig = async () => {
         clearTimeout(saveTimer);
         saveTimer = null;
@@ -135,6 +163,8 @@ export function createPlugin(React, ReactDOM) {
       function resetDom(body) {
         for (const name of domKeys) body.removeAttribute("data-ef-" + name);
         body.style.removeProperty("--ef-grid-alpha");
+        body.style.removeProperty("--ef-assistant-name");
+        body.style.removeProperty("--ef-assistant-avatar");
       }
       const syncDomAndTheme = (prev) => {
         const motion = effectiveConfig().motion;
@@ -147,7 +177,7 @@ export function createPlugin(React, ReactDOM) {
           preloadWatchScene();
         }
         if (cfg.enabled && cfg.sfxEnabled && (!prev?.enabled || !prev.sfxEnabled)) audio.preloadCore();
-        if (!cfg.enabled && prev?.enabled) anim.disposeAll();
+        if (!cfg.enabled && prev?.enabled) { anim.disposeAll(); releaseWatchTerrain(); }
         if (typeof document !== "undefined" && document.body) {
           const b = document.body;
           if (cfg.enabled) {
@@ -158,6 +188,13 @@ export function createPlugin(React, ReactDOM) {
             setFlag(b, "motion", motion);
             setFlag(b, "fonts", cfg.fonts);
             setFlag(b, "hero", cfg.heroStage ? "1" : "0");
+            if (!prev?.enabled || prev.assistantName !== cfg.assistantName) {
+              b.style.setProperty("--ef-assistant-name", JSON.stringify(cfg.assistantName || "PRTS"));
+            }
+            if (!prev?.enabled || prev.customAssistantAvatar !== cfg.customAssistantAvatar) {
+              if (cfg.customAssistantAvatar) b.style.setProperty("--ef-assistant-avatar", "url(" + JSON.stringify(cfg.customAssistantAvatar) + ")");
+              else b.style.removeProperty("--ef-assistant-avatar");
+            }
             if (!prev?.enabled || prev.gridCanvas !== cfg.gridCanvas || prev.gridOpacity !== cfg.gridOpacity) {
               b.style.setProperty("--ef-grid-alpha", String(cfg.gridCanvas ? cfg.gridOpacity * 0.15 : 0));
             }
@@ -206,6 +243,7 @@ export function createPlugin(React, ReactDOM) {
         anim,
         audio,
         getConfig: effectiveConfig,
+        getWatchServices: () => watchServices,
         shouldShowBoot: () => cfg.enabled && cfg.bootIntro && !bootShown && effectiveConfig().motion !== "reduced",
         markBootDone: () => {
           bootShown = true;
@@ -298,13 +336,7 @@ export function createPlugin(React, ReactDOM) {
           saveTimer = setTimeout(flushConfig, 160);
         },
         resetConfig: async () => {
-          const slots = [
-            ["watchBg", "customWatchBg"],
-            ["landingBg", "customLandingBg"],
-            ["watchBanner", "customWatchBanner"],
-            ["avatar", "customAvatar"],
-          ];
-          for (const [slot, key] of slots) {
+          for (const [slot, key] of Object.entries(mediaFields)) {
             if (cfg[key]) await controller.clearMedia(slot);
           }
           controller.updateConfig({ ...DEFAULT_CFG });
@@ -323,12 +355,7 @@ export function createPlugin(React, ReactDOM) {
             if (!res.ok || !data?.ok || !data?.config) {
               return { ok: false, error: data?.error || `HTTP ${res.status}` };
             }
-            const prev = cfg;
-            cfg = { ...DEFAULT_CFG, ...data.config };
-            revision++;
-            saveLocalFallback(cfg);
-            syncDomAndTheme(prev);
-            notify();
+            applyMedia(slot, data);
             return { ok: true, url: data.url };
           } catch (err) {
             return { ok: false, error: String(err?.message || err) };
@@ -342,12 +369,7 @@ export function createPlugin(React, ReactDOM) {
             });
             const data = await res.json().catch(() => null);
             if (res.ok && data?.config) {
-              const prev = cfg;
-              cfg = { ...DEFAULT_CFG, ...data.config };
-              revision++;
-              saveLocalFallback(cfg);
-              syncDomAndTheme(prev);
-              notify();
+              applyMedia(slot, data);
               return { ok: true };
             }
           } catch {}
@@ -412,6 +434,7 @@ export function createPlugin(React, ReactDOM) {
           disposeTokens = null;
           activePreset = null;
           anim.disposeAll();
+          releaseWatchTerrain();
           audio.dispose();
           if (typeof document !== "undefined" && document.body) resetDom(document.body);
         };

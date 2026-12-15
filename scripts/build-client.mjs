@@ -12,6 +12,8 @@ const modules = [
   "src/styles.js",
   "src/brand-slots.js",
   "src/ugui-renderer.js",
+  "src/terrain-engine.js",
+  "src/watch-map.js",
   "src/radial-settings.js",
   "src/hud-overlay.js",
   "src/settings-panel.js",
