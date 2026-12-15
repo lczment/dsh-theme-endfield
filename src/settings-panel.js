@@ -93,6 +93,10 @@ export function makeSettingsPanel(React, controller, t) {
       const file = e.target.files?.[0];
       e.target.value = "";
       if (!file) return;
+      if (file.size > 12 * 1024 * 1024) {
+        setErr("文件超过 12 MB");
+        return;
+      }
       setBusy(true);
       setErr("");
       const res = await controller.uploadMedia(slot, file);
@@ -184,7 +188,7 @@ export function makeSettingsPanel(React, controller, t) {
         toggle("hudChrome")),
       group("interaction",
         choices("motion", ["extreme", "standard", "reduced"]),
-        toggle("bootIntro", null, action("replayBoot", () => controller.replayBoot(), !cfg.enabled)),
+        toggle("bootIntro", null, action("replayBoot", () => controller.replayBoot(), !cfg.enabled || cfg.motion === "reduced")),
         toggle("clickRipple"),
         toggle("gridCanvas"),
         slider("gridOpacity", cfg.gridCanvas)),

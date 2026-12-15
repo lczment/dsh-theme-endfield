@@ -5,7 +5,7 @@ import { EndfieldAnimPlayer } from "./anim-player.js";
 import { EndfieldAudioEngine } from "./audio-engine.js";
 import { STYLE_ID, buildStylesheet } from "./styles.js";
 import { makeBrandMark, makeBrandName } from "./brand-slots.js";
-import { preloadWatchScene, readSectionsFromPanel } from "./radial-settings.js";
+import { matchSettingSection, preloadWatchScene, readSectionsFromPanel } from "./radial-settings.js";
 import { makeLanding } from "./landing.js";
 import { buildSettingsPolish } from "./settings-polish.js";
 import { buildWatchPolish } from "./watch-polish.js";
@@ -170,7 +170,7 @@ export function createPlugin(React, ReactDOM) {
           }
           const rows = readSectionsFromPanel(panel);
           if (!rows.length) return;
-          const row = label ? rows.find((s) => s.label === label) : (rows.find((s) => s.active) || rows[0]);
+          const row = (label && matchSettingSection(rows, label)) || rows.find((s) => s.active) || rows[0];
           if (!row) return;
           cancelSection();
           panel.dispatchEvent(new CustomEvent("ef-open-section", { detail: label || "" }));
@@ -214,7 +214,7 @@ export function createPlugin(React, ReactDOM) {
           if (existing) {
             existing.dispatchEvent(new CustomEvent("ef-open-section", { detail: label || "" }));
             if (!cfg.radialSettings && label) {
-              const row = readSectionsFromPanel(existing).find((s) => s.label === label);
+              const row = matchSettingSection(readSectionsFromPanel(existing), label);
               if (row && !row.active) row.btn.click();
             }
             return;
@@ -246,11 +246,17 @@ export function createPlugin(React, ReactDOM) {
           clearTimeout(saveTimer);
           saveTimer = setTimeout(flushConfig, 160);
         },
-        resetConfig: () => {
-          controller.updateConfig({ ...DEFAULT_CFG });
-          for (const slot of ["watchBg", "landingBg", "watchBanner", "avatar"]) {
-            void controller.clearMedia(slot);
+        resetConfig: async () => {
+          const slots = [
+            ["watchBg", "customWatchBg"],
+            ["landingBg", "customLandingBg"],
+            ["watchBanner", "customWatchBanner"],
+            ["avatar", "customAvatar"],
+          ];
+          for (const [slot, key] of slots) {
+            if (cfg[key]) await controller.clearMedia(slot);
           }
+          controller.updateConfig({ ...DEFAULT_CFG });
         },
         uploadMedia: async (slot, file) => {
           if (disposed || !file || typeof fetch !== "function") {

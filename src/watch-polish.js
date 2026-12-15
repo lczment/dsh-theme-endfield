@@ -157,6 +157,34 @@ export function buildWatchPolish() {
   gap: 14px;
   border-radius: 0;
   box-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: filter 120ms ease-out, transform 120ms ease-out;
+}
+.ef-ugui-operator-card:is(:hover, :focus-visible) {
+  filter: brightness(1.08);
+}
+.ef-ugui-operator-card:focus-visible {
+  outline: 2px solid #ffed22;
+  outline-offset: 2px;
+}
+.ef-wpc-toast {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 7px 18px;
+  background: rgba(14, 17, 22, 0.94);
+  border: 1px solid rgba(246, 225, 38, 0.65);
+  border-left: 4px solid #f6e126;
+  color: #f4f4f0;
+  font-family: 'EF-HarmonyOS', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 .ef-ugui-op-avatar { width: 98px; height: 98px; overflow: hidden; border-radius: 4px; }
 .ef-ugui-op-portrait { width: 100%; height: 100%; object-fit: cover; }

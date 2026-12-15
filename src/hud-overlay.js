@@ -226,7 +226,9 @@ export function makeHudOverlay(React, ReactDOM, controller) {
           h("img", { src: "/endfield-theme/assets/img/login_btn_voice.png", alt: "音效" })),
         h("span", { className: "ef-hud-dot", "data-busy": busy ? "1" : "0", title: busy ? "生成中" : "就绪" }), h(Clock)),
       boot && !reduced && (ReactDOM?.createPortal ? ReactDOM.createPortal(h(Boot, { done }), document.body) : h(Boot, { done })),
-      h(WatchHubOverlay, { open, onClose: close, busy }),
+      ReactDOM?.createPortal
+        ? ReactDOM.createPortal(h(WatchHubOverlay, { open, onClose: close, busy }), document.body)
+        : h(WatchHubOverlay, { open, onClose: close, busy }),
       h(RadialBridge, { busy, onWatchHomeChange: setWatchHomeOpen }));
   }
   HudOverlay.displayName = "EndfieldHudOverlay";

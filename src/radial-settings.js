@@ -3,6 +3,30 @@ import { makeUguiRenderer } from "./ugui-renderer.js";
 // Built from WatchPanel_PC.json, GameSettingPanel.json, official Endfield sprites,
 // and real untruncated Unity AnimationClips.
 
+export function matchSettingSection(rows, label) {
+  if (!rows || !rows.length || !label) return null;
+  const exact = rows.find((r) => r.label === label);
+  if (exact) return exact;
+  const low = label.trim().toLowerCase();
+  const ci = rows.find((r) => (r.label || "").trim().toLowerCase() === low);
+  if (ci) return ci;
+  const aliases = [
+    /终末地|endfield/i,
+    /模型|model/i,
+    /账号|账户|account/i,
+    /通用|general/i,
+    /插件|plugin/i,
+    /费用|cost/i,
+  ];
+  for (const rx of aliases) {
+    if (rx.test(label)) {
+      const hit = rows.find((r) => rx.test(r.label || ""));
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 export function readSectionsFromPanel(panelEl) {
   if (!panelEl) return [];
   const navList = panelEl.querySelector(".AnXs9G_navList, nav > div:last-child");
@@ -77,12 +101,14 @@ function readRecentSessions() {
   return rows.slice(0, 3).map((row, idx) => {
     const timeEl = row.querySelector(".wnFoaW_time");
     const timeText = timeEl ? (timeEl.textContent || "").trim() : "";
-    let title = (row.textContent || "").trim();
-    if (timeText && title.endsWith(timeText)) {
+    const titleEl = row.querySelector(".wnFoaW_title");
+    let title = titleEl ? (titleEl.textContent || "").trim() : (row.textContent || "").trim();
+    if (!titleEl && timeText && title.endsWith(timeText)) {
       title = title.slice(0, -timeText.length).trim();
     }
     return {
       index: idx,
+      rowKey: row.getAttribute("data-row-key") || "",
       title: title || ("会话 " + (idx + 1)),
       time: timeText,
       active: row.classList.contains("wnFoaW_selected") || row.getAttribute("aria-current") === "true",
@@ -346,7 +372,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
     const select = React.useCallback((label) => {
       clearExitTransition();
       const list = readSectionsFromPanel(panel);
-      const target = (label && list.find((r) => r.label === label)) || list.find((r) => r.active) || list[0];
+      const target = (label && matchSettingSection(list, label)) || list.find((r) => r.active) || list[0];
       if (!target) return;
       if (!target.active) target.btn.click();
       panel.removeAttribute("data-ef-bridge-dark");
@@ -656,8 +682,22 @@ export function makeWatchHubOverlay(React, controller) {
     const [loadFailed, setLoadFailed] = React.useState(false);
     const [retry, setRetry] = React.useState(0);
     const [page, setPage] = React.useState(0);
+    const [toast, setToast] = React.useState("");
+    const toastTimerRef = React.useRef(null);
     const prefersStill = cfg.motion === "reduced";
     closeRef.current = onClose;
+
+    const showToast = React.useCallback((msg) => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      setToast(msg);
+      toastTimerRef.current = window.setTimeout(() => {
+        toastTimerRef.current = null;
+        setToast("");
+      }, 1600);
+    }, []);
+    React.useEffect(() => () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    }, []);
 
     React.useEffect(() => controller.subscribe(setCfg), []);
 
@@ -919,8 +959,21 @@ export function makeWatchHubOverlay(React, controller) {
 
     const runAfterClose = React.useCallback((fn) => {
       if (typeof fn !== "function") return;
-      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => fn());
-      else window.setTimeout(fn, 16);
+      if (typeof requestAnimationFrame !== "function") {
+        window.setTimeout(fn, 16);
+        return;
+      }
+      let tries = 0;
+      const waitModalGone = () => {
+        const stillThere = typeof document !== "undefined" && !!document.querySelector(".AnXs9G_overlay");
+        if (stillThere && tries < 12) {
+          tries++;
+          requestAnimationFrame(waitModalGone);
+          return;
+        }
+        requestAnimationFrame(() => fn());
+      };
+      requestAnimationFrame(waitModalGone);
     }, []);
 
     const triggerNewSession = React.useCallback(() => {
@@ -953,13 +1006,21 @@ export function makeWatchHubOverlay(React, controller) {
       const order = ["follow", "dark", "light"];
       const next = order[(order.indexOf(cfg.preset) + 1) % order.length];
       controller.updateConfig({ preset: next });
-    }, [cfg.preset]);
+      showToast("界面配色 · " + (PRESET_LABEL[next] || next));
+    }, [cfg.preset, showToast]);
 
     const cycleMotion = React.useCallback(() => {
       const order = ["extreme", "standard", "reduced"];
       const next = order[(order.indexOf(cfg.motion) + 1) % order.length];
       controller.updateConfig({ motion: next });
-    }, [cfg.motion]);
+      showToast("动态效果 · " + (next === "extreme" ? "完整" : next === "standard" ? "标准" : "精简"));
+    }, [cfg.motion, showToast]);
+
+    const toggleSfx = React.useCallback(() => {
+      const next = !cfg.sfxEnabled;
+      controller.updateConfig({ sfxEnabled: next });
+      showToast(next ? "界面音效 · 已开启" : "界面音效 · 已关闭");
+    }, [cfg.sfxEnabled, showToast]);
 
     const arc = React.useMemo(() => makeWatchArc(scene), [scene]);
     React.useEffect(() => () => arc?.cancel?.(), [arc]);
@@ -979,7 +1040,7 @@ export function makeWatchHubOverlay(React, controller) {
         {
           label: cfg.sfxEnabled ? "音效·开" : "音效·关",
           icon: "sns_icon.png",
-          onClick: () => controller.updateConfig({ sfxEnabled: !cfg.sfxEnabled }),
+          onClick: toggleSfx,
         },
         {
           label: "动效·" + (cfg.motion === "extreme" ? "强" : cfg.motion === "standard" ? "中" : "弱"),
@@ -989,7 +1050,13 @@ export function makeWatchHubOverlay(React, controller) {
         {
           label: "重播开场",
           icon: "map_icon.png",
-          onClick: () => requestClose(() => controller.replayBoot()),
+          onClick: () => {
+            if (cfg.motion === "reduced") {
+              showToast("精简动效模式下已跳过开场动画");
+              return;
+            }
+            requestClose(() => runAfterClose(() => controller.replayBoot()));
+          },
         },
         {
           label: "恢复原生",
@@ -1055,11 +1122,13 @@ export function makeWatchHubOverlay(React, controller) {
           zIndex: 0, quiet: true, className: "ef-ugui-backdrop", onClick: () => requestClose(),
         },
         "Content/WatchNode/canvas_watch/CloseButtonNode": {
-          label: "关闭 Watch（Esc）", onClick: () => requestClose(),
+          zIndex: 7, label: "关闭 Watch（Esc）", onClick: () => requestClose(),
         },
+        "Content/WatchNode/canvas_watch/TopLeftBtnNode": { zIndex: 6 },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1": {
           label: cfg.sfxEnabled ? "关闭界面音效" : "打开界面音效",
-          onClick: () => controller.updateConfig({ sfxEnabled: !cfg.sfxEnabled }),
+          styleOverride: { opacity: cfg.sfxEnabled ? 1 : 0.35 },
+          onClick: toggleSfx,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn3": {
           label: "切换配色", onClick: cyclePreset,
@@ -1067,6 +1136,7 @@ export function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn4": {
           label: "系统设置", onClick: () => openWatchSettings(),
         },
+        "Content/WatchNode/canvas_watch/LeftBottomNode/QuitBtnNode": { zIndex: 6 },
         "Content/WatchNode/canvas_watch/LeftBottomNode/QuitBtnNode/QuitBtn": {
           label: "停用主题并恢复原生界面", onClick: () => requestClose(() => controller.updateConfig({ enabled: false })),
         },
@@ -1107,6 +1177,8 @@ export function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/HudBgShdow/ReportNode/ReportBtn/Icon/BtnNameShadow/BtnName": {
           textOverride: "模型", textColorOverride: [0.09, 0.1, 0.12, 1],
         },
+        "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode": { zIndex: 6, className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/RightBottomNode/ScrollView": { zIndex: 4 },
         "Content/WatchNode/canvas_watch/RightBottomNode/ScrollView/Viewport": {
           scrollable: true, onScroll: arc?.follow,
         },
@@ -1119,7 +1191,26 @@ export function makeWatchHubOverlay(React, controller) {
           styleOverride: { left: "55px", top: "82px", height: "0px", transformOrigin: "0 0" },
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/PlayInfoPosNode": {
-          customOverlay: h("div", { className: "ef-ugui-operator-card" },
+          zIndex: 4,
+          customOverlay: h("div", {
+            className: "ef-ugui-operator-card",
+            role: "button",
+            tabIndex: 0,
+            title: "打开账号与余额设置",
+            "aria-label": "打开账号与余额设置",
+            onMouseEnter: () => controller.audio.play("hover"),
+            onClick: (e) => {
+              e.stopPropagation();
+              controller.audio.play("click");
+              openWatchSettings("账号与余额");
+            },
+            onKeyDown: (e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (!e.repeat) e.currentTarget.click();
+            },
+          },
             h("img", {
               src: "/endfield-theme/assets/watch_sprites/business_card_topic_normal_1.png",
               alt: "", className: "ef-ugui-op-bg",
@@ -1159,12 +1250,17 @@ export function makeWatchHubOverlay(React, controller) {
                       key: `rs-${sess.index}-${sess.title}`,
                       type: "button",
                       className: sess.active ? "ef-ugui-session-btn active" : "ef-ugui-session-btn",
-                      onClick: () => requestClose(() => runAfterClose(() => {
-                        const liveRow = sess.el?.isConnected
-                          ? sess.el
-                          : (readRecentSessions().find((r) => r.title === sess.title || r.index === sess.index)?.el || null);
-                        if (liveRow instanceof HTMLElement) liveRow.click();
-                      })),
+                      onClick: (e) => {
+                        e.stopPropagation();
+                        controller.audio.play("click");
+                        requestClose(() => runAfterClose(() => {
+                          const liveRow = sess.el?.isConnected
+                            ? sess.el
+                            : ((sess.rowKey && document.querySelector('[data-row-key="' + CSS.escape(sess.rowKey) + '"]')) ||
+                              readRecentSessions().find((r) => r.title === sess.title || r.index === sess.index)?.el || null);
+                          if (liveRow instanceof HTMLElement) liveRow.click();
+                        }));
+                      },
                     },
                       h("span", { className: "ef-ugui-session-title" }, sess.title),
                       sess.time && h("span", { className: "ef-ugui-session-time" }, sess.time),
@@ -1189,11 +1285,20 @@ export function makeWatchHubOverlay(React, controller) {
               ...["panels", "settings"].map((mode) => h("button", {
                 key: mode, type: "button", "aria-pressed": rightMode === mode,
                 className: rightMode === mode ? "ef-ugui-btab active" : "ef-ugui-btab",
-                onClick: () => selectRightMode(mode),
+                onClick: (e) => {
+                  e.stopPropagation();
+                  controller.audio.play("click");
+                  selectRightMode(mode);
+                },
               }, mode === "panels" ? "功能面板" : "设置分区")),
               pageCount > 1 && h("button", {
                 type: "button", className: "ef-ugui-btab ef-ugui-next",
-                "aria-label": "下一页", onClick: () => setPage((currentPage + 1) % pageCount),
+                "aria-label": "下一页",
+                onClick: (e) => {
+                  e.stopPropagation();
+                  controller.audio.play("click");
+                  setPage((currentPage + 1) % pageCount);
+                },
               }, (currentPage + 1) + " / " + pageCount),
             ),
           ),
@@ -1281,7 +1386,7 @@ export function makeWatchHubOverlay(React, controller) {
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
     }, [scene, sections, panels, recentSessions, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
         cfg.customAvatar, cfg.customWatchBanner, opName, opAvatar, avatarFailed, busy, arc,
-        requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, selectRightMode]);
+        requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, toggleSfx, showToast, selectRightMode]);
 
     if (!mounted || !cfg.enabled) return null;
     return h("div", {
@@ -1301,6 +1406,7 @@ export function makeWatchHubOverlay(React, controller) {
         }),
         h("div", { className: "ef-wpc-vignette" }),
       ),
+      toast && h("div", { className: "ef-wpc-toast", role: "status" }, toast),
       scene
       ? h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef })
       : h("div", { className: "ef-ugui-loading", role: "status" },

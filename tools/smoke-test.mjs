@@ -411,6 +411,8 @@ function testClient() {
   assert.ok(clientCode.includes("readOperatorProfile") && clientCode.includes("zSpNNG_image"), "missing user avatar sync");
   assert.ok(clientCode.includes("ef-wpc-bg") && clientCode.includes('height: "1100px"'), "missing Watch GPU perf optimizations");
   assert.ok(clientCode.includes("rotZOverride: 0"), "missing Prefab mid-loop rotation normalization");
+  assert.ok(clientCode.includes("matchSettingSection") && clientCode.includes("ef-wpc-toast"), "missing section alias matcher or Watch toast feedback");
+  assert.ok(clientCode.includes('openWatchSettings("账号与余额")'), "missing operator card click handler");
   assert.ok(clientCode.includes("uploadMedia") && clientCode.includes("/endfield-theme/media"), "missing custom media upload client wiring");
 
   // Performance invariants: zero CPU pixel tinting & zero full-screen 18px blur

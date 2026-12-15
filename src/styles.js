@@ -524,7 +524,7 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 980;
+  z-index: 1050;
   background: radial-gradient(circle at 50% 50%, rgba(16, 19, 24, 0.88) 0%, rgba(8, 10, 14, 0.96) 75%);
   overflow: hidden;
   user-select: none;

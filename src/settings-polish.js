@@ -2,8 +2,11 @@
 // GameSettingItemCellV2 sprites. The backing plate is opaque, so no desktop blur.
 export function buildSettingsPolish() {
   return `
+body[data-ef-enabled="1"] .AnXs9G_overlay,
 .AnXs9G_overlay[data-ef-radial-open="1"] {
   top: var(--dsh-windows-titlebar-height, 36px) !important;
+}
+.AnXs9G_overlay[data-ef-radial-open="1"] {
   padding: 0 !important;
   align-items: stretch !important;
   justify-content: stretch !important;
