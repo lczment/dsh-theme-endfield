@@ -801,14 +801,14 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   letter-spacing: 0.1em;
 }
 
-/* Synchronized GPU depth-recede on underlying DSH workspace when Watch/Settings is open */
+/* Deliberate, slow GPU disappear/reappear on underlying DSH workspace when Watch/Settings opens/closes */
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transition: transform 580ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 520ms ease-out;
+  transition: transform 720ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 680ms cubic-bezier(0.22, 0.61, 0.36, 1);
   transform-origin: center center;
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transform: scale(0.955);
-  opacity: 0.24;
+  transform: scale(0.94) translate3d(0, 12px, 0);
+  opacity: 0;
 }
 
 `;

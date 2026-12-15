@@ -1783,14 +1783,14 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   letter-spacing: 0.1em;
 }
 
-/* Synchronized GPU depth-recede on underlying DSH workspace when Watch/Settings is open */
+/* Deliberate, slow GPU disappear/reappear on underlying DSH workspace when Watch/Settings opens/closes */
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transition: transform 580ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 520ms ease-out;
+  transition: transform 720ms cubic-bezier(0.16, 0.88, 0.24, 1), opacity 680ms cubic-bezier(0.22, 0.61, 0.36, 1);
   transform-origin: center center;
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_centerCol, .wtg9ga_root, .mP3x-q_rightbarCol, .mP3x-q_bottomRow) {
-  transform: scale(0.955);
-  opacity: 0.24;
+  transform: scale(0.94) translate3d(0, 12px, 0);
+  opacity: 0;
 }
 
 `;
@@ -2474,7 +2474,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       header.setAttribute("data-ef-node", "Main/TopNode");
       options.setAttribute("data-ef-node", entering ? "Main/ContentNode" : "Main/ContentNode/SettingListNode");
       const stop = controller.anim.playClip(panelEl, entering ? "gamesetting_in" : "gamesetting_change", {
-        baseline: "end", speed: entering ? 0.78 : 0.85,
+        baseline: "end", speed: 1,
       });
       return () => {
         stop();
@@ -2543,9 +2543,9 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
               el.animate(
                 [
                   { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
-                  { opacity: 0, transform: "translate3d(0, 14px, 0) scale(0.96)" },
+                  { opacity: 0, transform: "translate3d(0, 16px, 0) scale(0.95)" },
                 ],
-                { duration: 340, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+                { duration: 420, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
               ),
             );
           } catch {}
@@ -2553,8 +2553,9 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       }
       transitionTimerRef.current = window.setTimeout(() => {
         clearExitTransition();
+        panel.setAttribute("data-ef-from-settings", "1");
         setHome(true);
-      }, 350);
+      }, 430);
     }, [home, cfg.motion, panel, clearExitTransition]);
 
     const close = React.useCallback(() => {
@@ -2861,6 +2862,8 @@ function makeWatchHubOverlay(React, controller) {
     const bgImgRef = React.useRef(null);
     const backdropAnimsRef = React.useRef([]);
     const openRafRef = React.useRef(null);
+    const openDelayTimerRef = React.useRef(null);
+    const surfaceRestoreTimerRef = React.useRef(null);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
     const closeTimerRef = React.useRef(null);
@@ -2891,6 +2894,14 @@ function makeWatchHubOverlay(React, controller) {
         cancelAnimationFrame(openRafRef.current);
         openRafRef.current = null;
       }
+      if (openDelayTimerRef.current !== null) {
+        window.clearTimeout(openDelayTimerRef.current);
+        openDelayTimerRef.current = null;
+      }
+      if (surfaceRestoreTimerRef.current !== null) {
+        window.clearTimeout(surfaceRestoreTimerRef.current);
+        surfaceRestoreTimerRef.current = null;
+      }
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
       const stop = stopAnimRef.current;
@@ -2903,10 +2914,17 @@ function makeWatchHubOverlay(React, controller) {
       if (closingRef.current || !mountedRef.current) return;
       closingRef.current = true;
       stopPlayback();
-      const speed = opts.speed || 0.65;
+      const speed = opts.speed || 1.0;
       const keepBridge = !!opts.keepBackdropBridge;
       if (!keepBridge && typeof document !== "undefined") {
-        document.body?.removeAttribute("data-ef-surface-open");
+        if (controller.getConfig().motion === "reduced") {
+          document.body?.removeAttribute("data-ef-surface-open");
+        } else {
+          surfaceRestoreTimerRef.current = window.setTimeout(() => {
+            surfaceRestoreTimerRef.current = null;
+            document.body?.removeAttribute("data-ef-surface-open");
+          }, 120);
+        }
       }
       if (keepBridge && hostPanel) {
         hostPanel.setAttribute("data-ef-bridge-dark", "1");
@@ -2915,11 +2933,16 @@ function makeWatchHubOverlay(React, controller) {
       const finishClose = () => {
         if (!closingRef.current) return;
         closingRef.current = false;
+        if (surfaceRestoreTimerRef.current !== null) {
+          window.clearTimeout(surfaceRestoreTimerRef.current);
+          surfaceRestoreTimerRef.current = null;
+        }
         if (closeTimerRef.current !== null) {
           window.clearTimeout(closeTimerRef.current);
           closeTimerRef.current = null;
         }
         if (!keepBridge) {
+          if (typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
           // Hide the overlay synchronously BEFORE unmounting or clearing state,
           // and never cancel fill:"forwards" watch_out WAAPI effects while still painted!
           if (dialogRef.current) {
@@ -2941,7 +2964,7 @@ function makeWatchHubOverlay(React, controller) {
         finishClose();
         return;
       }
-      const outMs = Math.round(330 / speed);
+      const outMs = Math.round(320 / speed);
       if (backdropRef.current?.animate) {
         try {
           backdropAnimsRef.current.push(
@@ -2956,13 +2979,13 @@ function makeWatchHubOverlay(React, controller) {
         try {
           backdropAnimsRef.current.push(
             bgImgRef.current.animate(
-              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.07) translateZ(0)" }],
+              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.06) translateZ(0)" }],
               { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
             ),
           );
         } catch {}
       }
-      closeTimerRef.current = window.setTimeout(finishClose, Math.round(440 / speed));
+      closeTimerRef.current = window.setTimeout(finishClose, Math.round(420 / speed));
       stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
         baseline: "start", speed, keepFinalStyle: true, onComplete: finishClose,
       });
@@ -3030,8 +3053,8 @@ function makeWatchHubOverlay(React, controller) {
       return () => dialog.removeEventListener("ef-request-close", close);
     }, [mounted, requestClose]);
 
-    // Decouple 351-node React mount from watch_in01 frame 0 so the entrance runs
-    // on an idle main thread with zero frame drop.
+    // Stagger conversation slow-fade (200ms lead-in) before crisp 1.0x watch_in01
+    // so the previous screen visibly disappears before Watch expands.
     useWatchLayout(() => {
       if (!mounted || !open || !scene || !stageRef.current || closingRef.current) return;
       const dialog = dialogRef.current;
@@ -3045,19 +3068,21 @@ function makeWatchHubOverlay(React, controller) {
         return;
       }
       if (dialog) dialog.style.opacity = "0";
+      if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
+      const fromSettings = !!hostPanel?.hasAttribute("data-ef-from-settings");
+      if (fromSettings) hostPanel.removeAttribute("data-ef-from-settings");
       let active = true;
       const launch = () => {
         openRafRef.current = null;
         if (!active || closingRef.current || !stageRef.current) return;
         if (dialog) dialog.style.opacity = "1";
-        if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
         cancelBackdropAnims();
         if (backdropRef.current?.animate) {
           try {
             backdropAnimsRef.current.push(
               backdropRef.current.animate(
                 [{ opacity: 0 }, { opacity: 1 }],
-                { duration: 560, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+                { duration: 420, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
               ),
             );
           } catch {}
@@ -3066,15 +3091,15 @@ function makeWatchHubOverlay(React, controller) {
           try {
             backdropAnimsRef.current.push(
               bgImgRef.current.animate(
-                [{ opacity: 0.12, transform: "scale(1.10) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-                { duration: 760, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+                [{ opacity: 0.12, transform: "scale(1.06) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+                { duration: 520, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
               ),
             );
           } catch {}
         }
         stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
           baseline: "end",
-          speed: 0.72,
+          speed: 1.0,
           onComplete: () => {
             if (!active || closingRef.current || !stageRef.current) return;
             stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_loop", {
@@ -3083,12 +3108,21 @@ function makeWatchHubOverlay(React, controller) {
           },
         });
       };
-      openRafRef.current = typeof requestAnimationFrame === "function" ? requestAnimationFrame(launch) : (launch(), null);
+      const scheduleLaunch = () => {
+        openDelayTimerRef.current = null;
+        if (!active || closingRef.current) return;
+        openRafRef.current = typeof requestAnimationFrame === "function" ? requestAnimationFrame(launch) : (launch(), null);
+      };
+      if (fromSettings) {
+        scheduleLaunch();
+      } else {
+        openDelayTimerRef.current = window.setTimeout(scheduleLaunch, 200);
+      }
       return () => {
         active = false;
         if (!closingRef.current) stopPlayback();
       };
-    }, [mounted, open, scene, prefersStill, stopPlayback, cancelBackdropAnims]);
+    }, [mounted, open, scene, prefersStill, hostPanel, stopPlayback, cancelBackdropAnims]);
 
     useWatchLayout(() => () => {
       closingRef.current = false;
@@ -3139,7 +3173,7 @@ function makeWatchHubOverlay(React, controller) {
         if (closingRef.current) return;
         if (onSection) {
           if (prefersStill) onSection(targetLabel);
-          else requestClose(() => onSection(targetLabel), { speed: 0.85, keepBackdropBridge: true });
+          else requestClose(() => onSection(targetLabel), { speed: 1.15, keepBackdropBridge: true });
         } else {
           requestClose(() => runAfterClose(() => controller.openSettings(targetLabel)));
         }
@@ -4052,8 +4086,8 @@ function makeLanding(React, ReactDOM, controller) {
     useLayout(() => {
       if (!live || !pane || cfg.motion === "reduced" || !imgRef.current?.animate) return;
       const anim = imgRef.current.animate(
-        [{ opacity: 0, transform: "scale(1.035) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-        { duration: 580, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
+        [{ opacity: 0, transform: "scale(1.03) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
+        { duration: 380, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
       );
       return () => anim.cancel();
     }, [scene.image, live, pane, cfg.motion]);
@@ -4083,7 +4117,7 @@ function makeLanding(React, ReactDOM, controller) {
       fadeTimerRef.current = window.setTimeout(() => {
         fadeTimerRef.current = null;
         setPrevImage("");
-      }, 600);
+      }, 400);
     };
 
     if (!live) return null;
@@ -4513,7 +4547,7 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
   background: #0b1015 !important;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open="1"]:not([data-ef-watch-home]) {
-  animation: ef-settings-plate-in 420ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
+  animation: ef-settings-plate-in 340ms cubic-bezier(0.16, 0.88, 0.24, 1) both;
 }
 .AnXs9G_panel[data-ef-watch-home] > :is(.AnXs9G_nav,.AnXs9G_content) {
   visibility: hidden !important;
