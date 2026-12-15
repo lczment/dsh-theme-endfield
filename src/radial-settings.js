@@ -329,10 +329,19 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       }, 430);
     }, [home, cfg.motion, panel, clearExitTransition]);
 
+    const restoreSurface = React.useCallback(() => {
+      if (typeof document === "undefined") return;
+      if (cfg.motion === "reduced" || typeof requestAnimationFrame !== "function") {
+        document.body?.removeAttribute("data-ef-surface-open");
+      } else {
+        requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
+      }
+    }, [cfg.motion]);
+
     const close = React.useCallback(() => {
-      if (typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
+      restoreSurface();
       panel.querySelector(".AnXs9G_close")?.click();
-    }, [panel]);
+    }, [panel, restoreSurface]);
 
     const select = React.useCallback((label) => {
       clearExitTransition();
@@ -347,8 +356,8 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
     React.useEffect(() => () => {
       clearExitTransition();
       panel.removeAttribute("data-ef-bridge-dark");
-      if (typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
-    }, [clearExitTransition, panel]);
+      restoreSurface();
+    }, [clearExitTransition, panel, restoreSurface]);
 
     useLayout(() => {
       const nav = panel.querySelector(".AnXs9G_navList");
@@ -634,7 +643,6 @@ export function makeWatchHubOverlay(React, controller) {
     const backdropAnimsRef = React.useRef([]);
     const openRafRef = React.useRef(null);
     const openDelayTimerRef = React.useRef(null);
-    const surfaceRestoreTimerRef = React.useRef(null);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
     const closeTimerRef = React.useRef(null);
@@ -669,10 +677,6 @@ export function makeWatchHubOverlay(React, controller) {
         window.clearTimeout(openDelayTimerRef.current);
         openDelayTimerRef.current = null;
       }
-      if (surfaceRestoreTimerRef.current !== null) {
-        window.clearTimeout(surfaceRestoreTimerRef.current);
-        surfaceRestoreTimerRef.current = null;
-      }
       if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
       const stop = stopAnimRef.current;
@@ -687,16 +691,6 @@ export function makeWatchHubOverlay(React, controller) {
       stopPlayback();
       const speed = opts.speed || 1.0;
       const keepBridge = !!opts.keepBackdropBridge;
-      if (!keepBridge && typeof document !== "undefined") {
-        if (controller.getConfig().motion === "reduced") {
-          document.body?.removeAttribute("data-ef-surface-open");
-        } else {
-          surfaceRestoreTimerRef.current = window.setTimeout(() => {
-            surfaceRestoreTimerRef.current = null;
-            document.body?.removeAttribute("data-ef-surface-open");
-          }, 120);
-        }
-      }
       if (keepBridge && hostPanel) {
         hostPanel.setAttribute("data-ef-bridge-dark", "1");
       }
@@ -704,16 +698,11 @@ export function makeWatchHubOverlay(React, controller) {
       const finishClose = () => {
         if (!closingRef.current) return;
         closingRef.current = false;
-        if (surfaceRestoreTimerRef.current !== null) {
-          window.clearTimeout(surfaceRestoreTimerRef.current);
-          surfaceRestoreTimerRef.current = null;
-        }
         if (closeTimerRef.current !== null) {
           window.clearTimeout(closeTimerRef.current);
           closeTimerRef.current = null;
         }
         if (!keepBridge) {
-          if (typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
           // Hide the overlay synchronously BEFORE unmounting or clearing state,
           // and never cancel fill:"forwards" watch_out WAAPI effects while still painted!
           if (dialogRef.current) {
@@ -724,6 +713,14 @@ export function makeWatchHubOverlay(React, controller) {
           mountedRef.current = false;
           setMounted(false);
           closeRef.current();
+          // Trigger the unobstructed 680ms workspace return animation AFTER Watch finishes closing.
+          if (typeof document !== "undefined") {
+            if (controller.getConfig().motion === "reduced" || typeof requestAnimationFrame !== "function") {
+              document.body?.removeAttribute("data-ef-surface-open");
+            } else {
+              requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
+            }
+          }
           if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
           focusRef.current = null;
         } else {
