@@ -3,15 +3,29 @@ export function buildWatchPolish() {
   return `
 .ef-wpc-overlay {
   background-color: #0b1015;
-  background-image:
-    radial-gradient(ellipse at 50% 46%, rgba(7,11,14,.12) 8%, rgba(7,11,14,.37) 63%, rgba(6,8,10,.66) 100%),
-    url('/endfield-theme/assets/img/bg_loading_dijiang_1.png');
-  background-position: center;
-  background-size: cover;
   isolation: isolate;
   outline: none;
   contain: layout paint;
   color-scheme: dark;
+}
+.ef-wpc-bg, .ef-wpc-vignette {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ef-wpc-bg {
+  object-fit: cover;
+  object-position: center;
+  transform: translateZ(0);
+}
+.ef-wpc-vignette {
+  background: radial-gradient(ellipse at 50% 46%, rgba(7,11,14,.12) 8%, rgba(7,11,14,.37) 63%, rgba(6,8,10,.66) 100%);
+}
+.ef-ugui-gpu {
+  will-change: transform, opacity;
+  contain: layout style;
 }
 .ef-ugui-canvas { will-change: auto; }
 .ef-ugui-loading { gap: 15px; font-family: 'EF-HarmonyOS', sans-serif; }
@@ -41,6 +55,19 @@ export function buildWatchPolish() {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(245,225,39,.62) transparent;
+  will-change: scroll-position;
+  transform: translateZ(0);
+  contain: layout paint;
+}
+.ef-ugui-watch-row {
+  will-change: transform;
+  contain: layout style;
+}
+.ef-ugui-tile {
+  contain: layout style paint;
+}
+.ef-ugui-tile-icon > .ef-ugui-img {
+  filter: brightness(0.12);
 }
 .ef-ugui-scroll .ef-ugui-tile { scroll-margin-block: 23px; }
 .ef-ugui-text > span {
@@ -123,8 +150,8 @@ export function buildWatchPolish() {
   border-radius: 0;
   box-shadow: none;
 }
-.ef-ugui-op-avatar { width: 98px; height: 98px; }
-.ef-ugui-op-portrait { width: 100%; height: 100%; object-fit: contain; }
+.ef-ugui-op-avatar { width: 98px; height: 98px; overflow: hidden; border-radius: 4px; }
+.ef-ugui-op-portrait { width: 100%; height: 100%; object-fit: cover; }
 .ef-ugui-op-meta { overflow: hidden; }
 .ef-ugui-op-name { font-size: 26px; line-height: 1.25; }
 .ef-ugui-op-uid {

@@ -331,6 +331,20 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 .ef-pref-level output { font-size: 16px; min-width: 3.3em; text-align: right; font-variant-numeric: tabular-nums; }
 .ef-pref-footer { display: flex; justify-content: flex-end; }
 .ef-pref-footer .ef-pref-action { min-height: 38px; padding: 6px 22px; }
+.ef-pref-thumb {
+  width: 56px;
+  height: 34px;
+  object-fit: cover;
+  border: 1px solid var(--ef-border-strong, var(--dsw-alias-border-l2));
+  border-radius: 2px;
+  background: #14171c;
+  flex: none;
+}
+.ef-pref-thumb-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+}
 .ef-pref-warning { color: var(--dsw-alias-state-error-primary); }
 .ef-preferences :is(button,input):focus-visible, .AnXs9G_panel[data-ef-radial-open="1"] :is(.AnXs9G_navCell,.AnXs9G_close,.ef-gs-sidebar-foot button):focus-visible {
   outline: 2px solid var(--dsw-focus-ring-color);

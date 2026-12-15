@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { apply as applyHost, DEFAULT_CONFIG, resolveSafeAssetPath } from "../index.js";
+import { apply as applyHost, DEFAULT_CONFIG, resolveSafeAssetPath, resolveSafeMediaPath } from "../index.js";
 import {
   EndfieldAnimPlayer,
   compileClipKeyframes,
@@ -48,11 +48,12 @@ async function testHostAndAssets(assetUrls) {
 
   try {
     applyHost(fakeCtx);
-    assert.equal(exactMap.size, 2, "expected 2 exact routes (/config, /health)");
-    assert.equal(prefixMap.size, 1, "expected 1 prefix route (/endfield-theme/assets)");
+    assert.equal(exactMap.size, 3, "expected 3 exact routes (/config, /health, /media)");
+    assert.equal(prefixMap.size, 2, "expected 2 prefix routes (/endfield-theme/assets, /endfield-theme/media)");
     assert.ok(prefixMap.has("/endfield-theme/assets"), "prefix route MUST NOT have trailing slash");
+    assert.ok(prefixMap.has("/endfield-theme/media"), "media prefix route MUST NOT have trailing slash");
 
-    const callUrl = (method, rawUrl, bodyStr) =>
+    const callUrl = (method, rawUrl, bodyData, reqHeaders = {}) =>
       new Promise((resolveRes) => {
         const pathname = new URL(rawUrl, "http://127.0.0.1").pathname;
         const route = matchDshWebRoute(exactMap, prefixMap, pathname);
@@ -65,8 +66,11 @@ async function testHostAndAssets(assetUrls) {
         const req = {
           method,
           url: rawUrl,
+          headers: reqHeaders,
           async *[Symbol.asyncIterator]() {
-            if (bodyStr !== undefined) yield Buffer.from(bodyStr, "utf8");
+            if (bodyData !== undefined) {
+              yield Buffer.isBuffer(bodyData) ? bodyData : Buffer.from(bodyData, "utf8");
+            }
           },
         };
         const res = {
@@ -220,8 +224,27 @@ async function testHostAndAssets(assetUrls) {
     // 5. Path traversal protection & 404 on missing asset
     assert.equal(resolveSafeAssetPath("/endfield-theme/assets/../../etc/passwd"), null);
     assert.equal(resolveSafeAssetPath("/endfield-theme/assets/%2e%2e/etc/passwd"), null);
+    assert.equal(resolveSafeMediaPath("/endfield-theme/media/../../etc/passwd"), null);
     const miss = await callUrl("GET", "/endfield-theme/assets/nonexistent.png");
     assert.equal(miss.statusCode, 404);
+
+    // 6. Custom media upload, serve, config persistence, and delete
+    const fakePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const up = await callUrl("POST", "/endfield-theme/media?slot=watchBg", fakePng, { "content-type": "image/png" });
+    assert.equal(up.statusCode, 200, "media upload must return 200");
+    const upJson = JSON.parse(up.body.toString("utf8"));
+    assert.ok(upJson.ok && upJson.url.startsWith("/endfield-theme/media/watchBg.png"), "media url mismatch");
+    assert.equal(upJson.config.customWatchBg, upJson.url, "upload must persist customWatchBg in config");
+
+    const served = await callUrl("GET", upJson.url);
+    assert.equal(served.statusCode, 200, "uploaded media must serve 200");
+    assert.equal(Buffer.compare(served.body, fakePng), 0, "served media bytes must match uploaded bytes");
+
+    const del = await callUrl("DELETE", "/endfield-theme/media?slot=watchBg");
+    assert.equal(del.statusCode, 200, "media delete must return 200");
+    assert.equal(JSON.parse(del.body.toString("utf8")).config.customWatchBg, "", "delete must clear customWatchBg");
+    const afterDel = await callUrl("GET", upJson.url);
+    assert.equal(afterDel.statusCode, 404, "deleted media must return 404");
 
     console.log(`Host & Asset Integrity test PASSED (${assetUrls.length} referenced assets verified 200 OK)`);
   } finally {
@@ -374,6 +397,9 @@ function testClient() {
   assert.ok(clientCode.includes("/endfield-theme/assets/prefabs/watch-panel-pc.json"), "missing watch-panel-pc.json fetch");
   assert.ok(clientCode.includes("ef-open-section"), "missing ef-open-section Watch -> Settings bridge");
   assert.ok(clientCode.includes('openWatchSettings("终末地主题")') && clientCode.includes('openWatchSettings("模型")'), "missing bottom blade shortcuts");
+  assert.ok(clientCode.includes("readOperatorProfile") && clientCode.includes("zSpNNG_image"), "missing user avatar sync");
+  assert.ok(clientCode.includes("ef-wpc-bg") && clientCode.includes('height: "1100px"'), "missing Watch GPU perf optimizations");
+  assert.ok(clientCode.includes("uploadMedia") && clientCode.includes("/endfield-theme/media"), "missing custom media upload client wiring");
 
   // Performance invariants: zero CPU pixel tinting & zero full-screen 18px blur
   assert.ok(!clientCode.includes("Logo_18_big.png"), "rating badge must not be used as the boot logo");

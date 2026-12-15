@@ -13,6 +13,12 @@ export const LOCALES = {
     motion: "动态效果", motionExtreme: "完整", motionStandard: "标准", motionReduced: "精简",
     clickRipple: "点击特效", bootIntro: "启动动画", replayBoot: "重播动画",
     sfxEnabled: "界面音效", sfxVolume: "音效音量", testSfx: "试听",
+    mediaGroup: "自定义图片与背景",
+    customWatchBg: "Watch 菜单背景", customWatchBgDesc: "替换 Watch 终端界面的全屏背景图（PNG / JPG / WebP）。",
+    customLandingBg: "新会话欢迎背景", customLandingBgDesc: "添加自定义场景图到新会话欢迎页背景。",
+    customWatchBanner: "Watch 右上角横幅", customWatchBannerDesc: "替换 Watch 右上角宣传横幅图。",
+    customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
+    chooseImage: "选择图片", clearImage: "恢复默认", uploading: "上传中…", uploadFailed: "上传失败",
     on: "开", off: "关", reset: "恢复默认设置",
   },
   en: {
@@ -28,6 +34,12 @@ export const LOCALES = {
     motion: "Motion", motionExtreme: "Full", motionStandard: "Standard", motionReduced: "Reduced",
     clickRipple: "Click effects", bootIntro: "Startup animation", replayBoot: "Replay",
     sfxEnabled: "Interface sounds", sfxVolume: "Volume", testSfx: "Preview",
+    mediaGroup: "Custom media & backgrounds",
+    customWatchBg: "Watch background", customWatchBgDesc: "Replace the Watch overlay backdrop image (PNG / JPG / WebP).",
+    customLandingBg: "Welcome background", customLandingBgDesc: "Add a custom scene image to the new-session welcome stage.",
+    customWatchBanner: "Watch top-right banner", customWatchBannerDesc: "Replace the banner card image in the Watch hub.",
+    customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
+    chooseImage: "Choose image", clearImage: "Reset", uploading: "Uploading…", uploadFailed: "Upload failed",
     on: "On", off: "Off", reset: "Restore defaults",
   },
 };
@@ -70,6 +82,54 @@ export function makeSettingsPanel(React, controller, t) {
       }),
       h("output", null, pct),
     );
+  }
+
+  function MediaPicker({ slot, field, value, defaultPreview, isAvatar }) {
+    const inputRef = React.useRef(null);
+    const [busy, setBusy] = React.useState(false);
+    const [err, setErr] = React.useState("");
+
+    const onFile = async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      setBusy(true);
+      setErr("");
+      const res = await controller.uploadMedia(slot, file);
+      setBusy(false);
+      if (!res?.ok) setErr(res?.error || t("uploadFailed"));
+    };
+
+    const previewSrc = value || defaultPreview;
+    return h("div", { className: "ef-pref-row", key: field },
+      h("div", { className: "ef-pref-copy" },
+        h("span", null, t(field)),
+        h("small", null, err ? `${t("uploadFailed")}: ${err}` : t(field + "Desc"))),
+      h("div", { className: "ef-pref-controls" },
+        h("img", {
+          src: previewSrc,
+          alt: "",
+          className: isAvatar ? "ef-pref-thumb ef-pref-thumb-avatar" : "ef-pref-thumb",
+        }),
+        h("input", {
+          ref: inputRef,
+          type: "file",
+          accept: "image/png,image/jpeg,image/webp,image/gif",
+          style: { display: "none" },
+          onChange: onFile,
+        }),
+        h("button", {
+          type: "button",
+          className: "ef-pref-action",
+          disabled: busy,
+          onClick: () => inputRef.current?.click(),
+        }, busy ? t("uploading") : t("chooseImage")),
+        h("button", {
+          type: "button",
+          className: "ef-pref-action",
+          disabled: busy || !value,
+          onClick: () => controller.clearMedia(slot),
+        }, t("clearImage"))));
   }
 
   function SettingsPanel() {
@@ -131,6 +191,24 @@ export function makeSettingsPanel(React, controller, t) {
       group("sound",
         toggle("sfxEnabled", null, action("testSfx", () => controller.audio.play("complete"), !cfg.enabled || !cfg.sfxEnabled)),
         slider("sfxVolume", cfg.sfxEnabled)),
+      group("mediaGroup",
+        h(MediaPicker, {
+          slot: "watchBg", field: "customWatchBg", value: cfg.customWatchBg,
+          defaultPreview: "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
+        }),
+        h(MediaPicker, {
+          slot: "landingBg", field: "customLandingBg", value: cfg.customLandingBg,
+          defaultPreview: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png",
+        }),
+        h(MediaPicker, {
+          slot: "watchBanner", field: "customWatchBanner", value: cfg.customWatchBanner,
+          defaultPreview: "/endfield-theme/assets/watch_sprites/new_journey.png",
+        }),
+        h(MediaPicker, {
+          slot: "avatar", field: "customAvatar", value: cfg.customAvatar,
+          defaultPreview: "/endfield-theme/assets/img/avatar_operator.png",
+          isAvatar: true,
+        })),
       h("div", { className: "ef-pref-footer" }, action("reset", () => controller.resetConfig())));
   }
 

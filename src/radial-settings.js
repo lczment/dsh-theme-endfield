@@ -32,14 +32,34 @@ function readSidebarPanels() {
   });
 }
 
-function readOperatorName() {
-  if (typeof document === "undefined") return "管理员";
-  const foot = document.querySelector(".wtg9ga_footArea");
-  if (!foot) return "管理员";
-  const nameBtn = foot.querySelector('button[aria-haspopup="menu"] span, [data-user-name]');
-  const txt = nameBtn ? (nameBtn.textContent || "").trim() : "";
-  if (txt && txt.length <= 24) return txt;
-  return "管理员";
+function readOperatorProfile() {
+  if (typeof document === "undefined") return { name: "管理员", avatarUrl: "" };
+  const btn =
+    document.querySelector('.wtg9ga_footArea button[aria-haspopup="menu"]') ||
+    document.querySelector('button[aria-haspopup="menu"][data-signed-out="false"]');
+  if (!btn) return { name: "管理员", avatarUrl: "" };
+
+  let avatarUrl = "";
+  const img = btn.querySelector('img.zSpNNG_image, [data-avatar-status="ready"] img, img');
+  if (img) {
+    const src = (img.currentSrc || img.src || img.getAttribute("src") || "").trim();
+    if (src && /^(https?:|data:|blob:|\/)/.test(src)) avatarUrl = src;
+  }
+
+  let name = "";
+  for (const sp of btn.querySelectorAll("span")) {
+    if (sp.hasAttribute("data-avatar-status") || sp.closest("[data-avatar-status]")) continue;
+    const t = (sp.textContent || "").trim();
+    if (t && t.length <= 24) {
+      name = t;
+      break;
+    }
+  }
+  if (!name) {
+    const raw = (btn.textContent || "").trim();
+    if (raw && raw.length <= 24) name = raw;
+  }
+  return { name: name || "管理员", avatarUrl };
 }
 
 function readConversationTitle() {
@@ -360,6 +380,8 @@ let watchScenePromise = null;
 
 // Warm the large, frequently reused textures one at a time while the desktop
 // is idle. Neither startup nor opening the Watch waits for decoding to finish.
+const warmedImages = new Map();
+
 function warmWatchTextures() {
   if (typeof window === "undefined" || !window.requestIdleCallback || typeof Image !== "function") return;
   if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
@@ -368,19 +390,31 @@ function warmWatchTextures() {
     "/endfield-theme/assets/watch_sprites/ui_main_loop_bg.png",
     "/endfield-theme/assets/watch_sprites/ui_mid_ring.png",
     "/endfield-theme/assets/watch_sprites/ui_out_ring.png",
+    "/endfield-theme/assets/watch_sprites/watch_deco_ring.png",
     "/endfield-theme/assets/watch_sprites/business_card_topic_normal_1.png",
     "/endfield-theme/assets/watch_sprites/new_journey.png",
+    "/endfield-theme/assets/img/common_deco_contour.png",
   ];
   const next = () => {
+    while (urls.length && warmedImages.has(urls[0])) urls.shift();
     if (!urls.length || !document.body?.hasAttribute("data-ef-enabled")) return;
+    const url = urls.shift();
     const img = new Image();
     img.decoding = "async";
     img.fetchPriority = "low";
-    img.onload = img.onerror = () => {
-      img.onload = img.onerror = null;
+    img.src = url;
+    warmedImages.set(url, img);
+    const scheduleNext = () => {
       if (urls.length) window.requestIdleCallback(next);
     };
-    img.src = urls.shift();
+    if (typeof img.decode === "function") {
+      img.decode().catch(() => {}).finally(scheduleNext);
+    } else {
+      img.onload = img.onerror = () => {
+        img.onload = img.onerror = null;
+        scheduleNext();
+      };
+    }
   };
   window.requestIdleCallback(next);
 }
@@ -444,10 +478,20 @@ function makeWatchArc(scene) {
   if (points.length !== 9) return null;
   const scale = root.rect.scale[1] || 1;
   const initialX = (i) => points[Math.min(i, 4)].x;
-  let rows;
-  const follow = (e) => {
-    const viewport = e.currentTarget;
-    if (!rows || !rows[0]?.isConnected) rows = viewport.querySelectorAll(".ef-ugui-watch-row");
+  let rows = null;
+  let rafId = null;
+  let pendingViewport = null;
+  const prevOffsets = new Float32Array(9);
+  prevOffsets.fill(NaN);
+
+  const flush = () => {
+    rafId = null;
+    const viewport = pendingViewport;
+    if (!viewport || !viewport.isConnected) return;
+    if (!rows || !rows[0]?.isConnected) {
+      rows = viewport.querySelectorAll(".ef-ugui-watch-row");
+      prevOffsets.fill(NaN);
+    }
     const distance = viewport.scrollTop / scale;
     for (let i = 0; i < rows.length; i++) {
       const y = points[i].y - distance;
@@ -456,10 +500,26 @@ function makeWatchArc(scene) {
       const a = points[next - 1], b = points[next];
       const t = Math.max(0, Math.min(1, (y - a.y) / (b.y - a.y)));
       const offset = a.x + (b.x - a.x) * t - initialX(i);
-      rows[i].style.translate = Math.abs(offset) > 0.1 ? offset.toFixed(2) + "px 0" : "";
+      if (Math.abs(offset - prevOffsets[i]) < 0.25) continue;
+      prevOffsets[i] = offset;
+      rows[i].style.transform = Math.abs(offset) > 0.2 ? "translate3d(" + offset.toFixed(1) + "px, 0, 0)" : "";
     }
   };
-  return { initialX, follow };
+
+  const follow = (e) => {
+    pendingViewport = e.currentTarget;
+    if (rafId === null) {
+      rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(flush) : (flush(), null);
+    }
+  };
+
+  const cancel = () => {
+    if (rafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+    rafId = null;
+    pendingViewport = null;
+  };
+
+  return { initialX, follow, cancel };
 }
 
 export function makeWatchHubOverlay(React, controller) {
@@ -484,6 +544,8 @@ export function makeWatchHubOverlay(React, controller) {
     const [rightMode, setRightMode] = React.useState("settings");
     const [convoTitle, setConvoTitle] = React.useState("PRTS 枢纽终端");
     const [opName, setOpName] = React.useState("管理员");
+    const [opAvatar, setOpAvatar] = React.useState("");
+    const [avatarFailed, setAvatarFailed] = React.useState(false);
     const stageRef = React.useRef(null);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
@@ -550,7 +612,10 @@ export function makeWatchHubOverlay(React, controller) {
       setMounted(true);
       setPanels(readSidebarPanels());
       setConvoTitle(readConversationTitle());
-      setOpName(readOperatorName());
+      const prof = readOperatorProfile();
+      setOpName(prof.name);
+      setOpAvatar(prof.avatarUrl);
+      setAvatarFailed(false);
       setPage(0);
       controller.audio.play("open");
       const onKey = (e) => {
@@ -680,6 +745,7 @@ export function makeWatchHubOverlay(React, controller) {
     }, [cfg.motion]);
 
     const arc = React.useMemo(() => makeWatchArc(scene), [scene]);
+    React.useEffect(() => () => arc?.cancel?.(), [arc]);
 
     const { bindings, forceActivePaths, hidePaths } = React.useMemo(() => {
       const panelGridItems = [
@@ -732,10 +798,20 @@ export function makeWatchHubOverlay(React, controller) {
       const tileTitle = rightMode === "panels" ? "功能面板" : "设置分区";
 
       const b = {
+        "Content/WatchNode": { className: "ef-ugui-gpu" },
         "Content/WatchNode/Map": { zIndex: 1 },
         "Content/WatchNode/Watch_Dot": { zIndex: 2 },
         "Content/WatchNode/canvas_watch": { zIndex: 3 },
-        "Content/WatchNode/EndfieldLogo": { zIndex: 4 },
+        "Content/WatchNode/EndfieldLogo": { zIndex: 4, className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/OutRingNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/MainRingNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/YellowRingNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/TriagleNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/MeshNode": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/MiddleDecoNode/DecoOut": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01": { className: "ef-ugui-gpu" },
+        "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode": { className: "ef-ugui-gpu" },
         // RawImage bindings use the material tints from the Prefab. The
         // incoming m_Color.a tracks finish on those exact alpha values.
         "Content/WatchNode/canvas_watch/MiddleDecoNode/OutRingNode/OutRing": {
@@ -827,8 +903,11 @@ export function makeWatchHubOverlay(React, controller) {
             }),
             h("div", { className: "ef-ugui-op-avatar" },
               h("img", {
-                src: "/endfield-theme/assets/img/avatar_operator.png",
-                alt: "", className: "ef-ugui-op-portrait",
+                src: (!avatarFailed && (cfg.customAvatar || opAvatar)) || "/endfield-theme/assets/img/avatar_operator.png",
+                alt: "",
+                className: "ef-ugui-op-portrait",
+                referrerPolicy: "no-referrer",
+                onError: () => setAvatarFailed(true),
               }),
             ),
             h("div", { className: "ef-ugui-op-meta" },
@@ -843,7 +922,7 @@ export function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/RightBottomNode/BannerNode/BannerList": {
           customOverlay: h("div", { className: "ef-ugui-banner-card" },
             h("img", {
-              src: "/endfield-theme/assets/watch_sprites/new_journey.png",
+              src: cfg.customWatchBanner || "/endfield-theme/assets/watch_sprites/new_journey.png",
               alt: "", className: "ef-ugui-banner-art",
             }),
             h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle },
@@ -879,7 +958,10 @@ export function makeWatchHubOverlay(React, controller) {
       };
 
       for (const line of ["Line01", "Line02", "Line04"]) {
-        b["Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode/Mid_Blue/" + line] = { animateAlpha: true };
+        b["Content/WatchNode/canvas_watch/MiddleDecoNode/BlueRingNode/Mid_Blue/" + line] = {
+          animateAlpha: true,
+          styleOverride: { height: "1100px", top: "-550px" },
+        };
       }
       for (const [group, btn] of [["TechtreeNode", "TechtreeBtn"], ["ReportNode", "ReportBtn"]]) {
         const base = "Content/WatchNode/canvas_watch/HudBgShdow/" + group + "/" + btn + "/Icon/";
@@ -922,7 +1004,12 @@ export function makeWatchHubOverlay(React, controller) {
         // Includes the inactive shop slot and the normally locked backpack.
         fActive.push(cellPath, cellPath + "/Btn/Icon", cellPath + "/Btn/Text");
         b[cellPath] = { label: item.label, onClick: item.onClick, className: "ef-ugui-tile" };
-        b[cellPath + "/Btn/Icon"] = { spriteOverride: item.icon, spriteUrl: item.spriteUrl };
+        b[cellPath + "/Btn/Icon"] = {
+          spriteOverride: item.icon,
+          spriteUrl: item.spriteUrl,
+          noMaskTint: true,
+          className: "ef-ugui-tile-icon",
+        };
         b[cellPath + "/Btn/Text"] = {
           textOverride: item.label,
           textColorOverride: [0.1, 0.11, 0.13, 1],
@@ -933,7 +1020,8 @@ export function makeWatchHubOverlay(React, controller) {
       }
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
-    }, [scene, sections, panels, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion, opName, convoTitle, busy, arc,
+    }, [scene, sections, panels, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
+        cfg.customAvatar, cfg.customWatchBanner, opName, opAvatar, avatarFailed, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, selectRightMode]);
 
     if (!mounted || !cfg.enabled) return null;
@@ -943,7 +1031,15 @@ export function makeWatchHubOverlay(React, controller) {
       onClick: (e) => {
         if (e.target === e.currentTarget || e.target.classList.contains("ef-ugui-viewport")) requestClose();
       },
-    }, scene
+    },
+      h("img", {
+        className: "ef-wpc-bg",
+        src: cfg.customWatchBg || "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
+        alt: "",
+        decoding: "async",
+      }),
+      h("div", { className: "ef-wpc-vignette", "aria-hidden": true }),
+      scene
       ? h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef })
       : h("div", { className: "ef-ugui-loading", role: "status" },
           loadFailed ? "终端资源加载失败" : "正在连接终端…",

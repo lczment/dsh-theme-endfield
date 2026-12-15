@@ -6,8 +6,10 @@
  * 2. Serves curated Endfield fonts, UI textures, AnimationClip JSONs, and
  *    UI sound effects under `/endfield-theme/assets/*` with strict path-traversal
  *    protection.
+ * 3. Stores and serves user-uploaded custom images/backgrounds under
+ *    `<DSH_HOME>/endfield-theme-media/` via `/endfield-theme/media`.
  */
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +17,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ASSETS_ROOT = resolve(__dirname, "assets");
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
@@ -31,6 +34,10 @@ export const DEFAULT_CONFIG = Object.freeze({
   radialSettings: true,
   heroStage: true,
   clickRipple: true,
+  customWatchBg: "",
+  customLandingBg: "",
+  customWatchBanner: "",
+  customAvatar: "",
 });
 
 const PRESETS = new Set(["follow", "light", "dark"]);
@@ -38,11 +45,31 @@ const CHAMFERS = new Set(["full", "subtle", "off"]);
 const MOTIONS = new Set(["extreme", "standard", "reduced"]);
 const FONTS = new Set(["full", "system"]);
 
+const MEDIA_SLOT_TO_KEY = Object.freeze({
+  watchBg: "customWatchBg",
+  landingBg: "customLandingBg",
+  watchBanner: "customWatchBanner",
+  avatar: "customAvatar",
+});
+const ALLOWED_MEDIA_SLOTS = new Set(Object.keys(MEDIA_SLOT_TO_KEY));
+
+const MEDIA_MIME_TO_EXT = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+
 const MIME_TYPES = {
   ".woff2": "font/woff2",
   ".otf": "font/otf",
   ".ttf": "font/ttf",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
   ".svg": "image/svg+xml; charset=utf-8",
   ".mp3": "audio/mpeg",
   ".json": "application/json; charset=utf-8",
@@ -54,6 +81,20 @@ export const inject = ["webServer"];
 export function resolveConfigPath(env = process.env) {
   const home = env.DSH_HOME && env.DSH_HOME.trim() !== "" ? env.DSH_HOME : join(homedir(), ".dsh");
   return join(home, "endfield-theme.json");
+}
+
+export function resolveMediaDir(env = process.env) {
+  return resolve(dirname(resolveConfigPath(env)), "endfield-theme-media");
+}
+
+function sanitizeMediaUrl(val) {
+  if (typeof val !== "string") return "";
+  const s = val.trim();
+  if (!s || s.length > 512 || s.includes("\0") || s.includes("..")) return "";
+  if (s.startsWith("/endfield-theme/media/") || s.startsWith("https://") || s.startsWith("http://")) {
+    return s;
+  }
+  return "";
 }
 
 export function sanitizeConfig(raw) {
@@ -75,6 +116,10 @@ export function sanitizeConfig(raw) {
     radialSettings: typeof src.radialSettings === "boolean" ? src.radialSettings : DEFAULT_CONFIG.radialSettings,
     heroStage: typeof src.heroStage === "boolean" ? src.heroStage : DEFAULT_CONFIG.heroStage,
     clickRipple: typeof src.clickRipple === "boolean" ? src.clickRipple : DEFAULT_CONFIG.clickRipple,
+    customWatchBg: sanitizeMediaUrl(src.customWatchBg),
+    customLandingBg: sanitizeMediaUrl(src.customLandingBg),
+    customWatchBanner: sanitizeMediaUrl(src.customWatchBanner),
+    customAvatar: sanitizeMediaUrl(src.customAvatar),
   };
 }
 
@@ -119,8 +164,50 @@ async function readJsonBody(request) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-export function resolveSafeAssetPath(urlPathname) {
-  const prefix = "/endfield-theme/assets/";
+async function readBinaryBody(request, maxBytes) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of request) {
+    total += chunk.length;
+    if (total > maxBytes) throw new Error("media file too large (max 12 MB)");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function detectImageExt(buf, contentType) {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return ".png";
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return ".jpg";
+  }
+  if (
+    buf.length >= 12 &&
+    buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return ".webp";
+  }
+  if (buf.length >= 6 && (buf.toString("ascii", 0, 6) === "GIF89a" || buf.toString("ascii", 0, 6) === "GIF87a")) {
+    return ".gif";
+  }
+  const ct = String(contentType || "").split(";")[0].trim().toLowerCase();
+  return MEDIA_MIME_TO_EXT[ct] || null;
+}
+
+async function clearSlotFiles(mediaDir, slot) {
+  try {
+    const entries = await readdir(mediaDir);
+    for (const f of entries) {
+      if (f.startsWith(`${slot}.`)) {
+        await unlink(join(mediaDir, f)).catch(() => {});
+      }
+    }
+  } catch {}
+}
+
+function resolveSafeUnderRoot(rootDir, prefix, urlPathname) {
   if (!urlPathname || !urlPathname.startsWith(prefix)) return null;
   let rel;
   try {
@@ -133,9 +220,17 @@ export function resolveSafeAssetPath(urlPathname) {
   }
   const normalizedParts = rel.replace(/\\/g, "/").split("/");
   if (normalizedParts.some((p) => p === "" || p === "." || p === "..")) return null;
-  const target = resolve(ASSETS_ROOT, ...normalizedParts);
-  if (!target.startsWith(ASSETS_ROOT + sep)) return null;
+  const target = resolve(rootDir, ...normalizedParts);
+  if (!target.startsWith(rootDir + sep)) return null;
   return target;
+}
+
+export function resolveSafeAssetPath(urlPathname) {
+  return resolveSafeUnderRoot(ASSETS_ROOT, "/endfield-theme/assets/", urlPathname);
+}
+
+export function resolveSafeMediaPath(urlPathname, env = process.env) {
+  return resolveSafeUnderRoot(resolveMediaDir(env), "/endfield-theme/media/", urlPathname);
 }
 
 export function apply(ctx) {
@@ -176,6 +271,100 @@ export function apply(ctx) {
           return;
         }
         sendJson(response, 200, { ok: true, version: "2.0.0", assetsRoot: true });
+      },
+    }),
+  );
+
+  ctx.effect(() =>
+    server.register({
+      kind: "exact",
+      path: "/endfield-theme/media",
+      handler: async (request, response) => {
+        try {
+          const parsed = new URL(request.url || "", "http://127.0.0.1");
+          const slot = parsed.searchParams.get("slot") || "";
+          if (!ALLOWED_MEDIA_SLOTS.has(slot)) {
+            sendJson(response, 400, { error: "Invalid media slot" });
+            return;
+          }
+          const cfgKey = MEDIA_SLOT_TO_KEY[slot];
+          const mediaDir = resolveMediaDir();
+
+          if (request.method === "POST" || request.method === "PUT") {
+            const buf = await readBinaryBody(request, MAX_MEDIA_BYTES);
+            if (!buf.length) {
+              sendJson(response, 400, { error: "Empty image body" });
+              return;
+            }
+            const ext = detectImageExt(buf, request.headers?.["content-type"]);
+            if (!ext) {
+              sendJson(response, 400, { error: "Unsupported image format" });
+              return;
+            }
+            await mkdir(mediaDir, { recursive: true });
+            await clearSlotFiles(mediaDir, slot);
+            const filename = `${slot}${ext}`;
+            const target = join(mediaDir, filename);
+            const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+            await writeFile(tmp, buf);
+            await rename(tmp, target);
+
+            const url = `/endfield-theme/media/${filename}?v=${Date.now()}`;
+            const current = await readConfig();
+            const saved = await writeConfig({ ...current, [cfgKey]: url });
+            sendJson(response, 200, { ok: true, url, config: saved });
+            return;
+          }
+
+          if (request.method === "DELETE") {
+            await clearSlotFiles(mediaDir, slot);
+            const current = await readConfig();
+            const saved = await writeConfig({ ...current, [cfgKey]: "" });
+            sendJson(response, 200, { ok: true, url: "", config: saved });
+            return;
+          }
+
+          sendJson(response, 405, { error: "Method not allowed" });
+        } catch (err) {
+          sendJson(response, 400, { error: String((err && err.message) || err) });
+        }
+      },
+    }),
+  );
+
+  ctx.effect(() =>
+    server.register({
+      kind: "prefix",
+      path: "/endfield-theme/media",
+      handler: async (request, response) => {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          sendJson(response, 405, { error: "Method not allowed" });
+          return;
+        }
+        const urlPath = (request.url || "").split("?")[0];
+        const filePath = resolveSafeMediaPath(urlPath);
+        if (!filePath) {
+          sendJson(response, 403, { error: "Forbidden media path" });
+          return;
+        }
+        try {
+          const st = await stat(filePath);
+          if (!st.isFile()) {
+            sendJson(response, 404, { error: "Not found" });
+            return;
+          }
+          const ext = extname(filePath).toLowerCase();
+          const mime = MIME_TYPES[ext] || "application/octet-stream";
+          const data = request.method === "HEAD" ? null : await readFile(filePath);
+          response.writeHead(200, {
+            "content-type": mime,
+            "content-length": st.size,
+            "cache-control": "public, max-age=3600",
+          });
+          response.end(data);
+        } catch {
+          sendJson(response, 404, { error: "Media not found" });
+        }
       },
     }),
   );

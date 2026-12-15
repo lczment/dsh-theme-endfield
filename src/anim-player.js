@@ -147,10 +147,18 @@ export function compileClipKeyframes(clip, opts = {}) {
       const tz = s["m_LocalPosition.z"];
       const dx = typeof tx === "number" ? tx - baseX : null;
       const dy = typeof ty === "number" ? -(ty - baseY) : null;
-      const dz = typeof tz === "number" ? clamp(-(tz - baseZ), -380, 260) : null;
+      let dz = typeof tz === "number" ? clamp(-(tz - baseZ), -380, 260) : null;
 
       let sx = s["m_LocalScale.x"] ?? s["_scale.x"] ?? null;
       let sy = s["m_LocalScale.y"] ?? s["_scale.y"] ?? null;
+      // Avoid nested perspective() inside overflow-y:auto scrollers for small Z offsets;
+      // fold small Z into equivalent 2D perspective scale while preserving Content/WatchNode's 3D hinge.
+      if (!hinge && typeof dz === "number" && Math.abs(dz) <= 80) {
+        const perspScale = 1400 / Math.max(200, 1400 - dz);
+        sx = (typeof sx === "number" ? sx : 1) * perspScale;
+        sy = (typeof sy === "number" ? sy : 1) * perspScale;
+        dz = null;
+      }
       const texStY = s["material._MainTex_ST.y"];
       if (typeof texStY === "number") {
         const revealY = 1 / Math.max(0.25, texStY);

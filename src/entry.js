@@ -27,6 +27,10 @@ const DEFAULT_CFG = {
   radialSettings: true,
   heroStage: true,
   clickRipple: true,
+  customWatchBg: "",
+  customLandingBg: "",
+  customWatchBanner: "",
+  customAvatar: "",
 };
 
 const STORAGE_KEY = "dsh_endfield_theme_cfg_v2";
@@ -244,6 +248,53 @@ export function createPlugin(React, ReactDOM) {
         },
         resetConfig: () => {
           controller.updateConfig({ ...DEFAULT_CFG });
+          for (const slot of ["watchBg", "landingBg", "watchBanner", "avatar"]) {
+            void controller.clearMedia(slot);
+          }
+        },
+        uploadMedia: async (slot, file) => {
+          if (disposed || !file || typeof fetch !== "function") {
+            return { ok: false, error: "unavailable" };
+          }
+          try {
+            const res = await fetch("/endfield-theme/media?slot=" + encodeURIComponent(slot), {
+              method: "POST",
+              headers: { "content-type": file.type || "application/octet-stream" },
+              body: file,
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.ok || !data?.config) {
+              return { ok: false, error: data?.error || `HTTP ${res.status}` };
+            }
+            const prev = cfg;
+            cfg = { ...DEFAULT_CFG, ...data.config };
+            revision++;
+            saveLocalFallback(cfg);
+            syncDomAndTheme(prev);
+            notify();
+            return { ok: true, url: data.url };
+          } catch (err) {
+            return { ok: false, error: String(err?.message || err) };
+          }
+        },
+        clearMedia: async (slot) => {
+          if (disposed || typeof fetch !== "function") return { ok: false };
+          try {
+            const res = await fetch("/endfield-theme/media?slot=" + encodeURIComponent(slot), {
+              method: "DELETE",
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data?.config) {
+              const prev = cfg;
+              cfg = { ...DEFAULT_CFG, ...data.config };
+              revision++;
+              saveLocalFallback(cfg);
+              syncDomAndTheme(prev);
+              notify();
+              return { ok: true };
+            }
+          } catch {}
+          return { ok: false };
         },
       };
 

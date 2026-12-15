@@ -133,7 +133,7 @@ function uguiImage(h, img, binding, box) {
   const tinted = col[0] < 0.999 || col[1] < 0.999 || col[2] < 0.999;
   const sliced = img.type === 1 && border && border.some((side) => side > 0);
   // On the factory panels the upper Light layer supplies the printed texture.
-  const mask = tinted && !sliced && img.type !== 2 && (!isGray || col[0] <= 0.5);
+  const mask = !binding?.noMaskTint && tinted && !sliced && img.type !== 2 && (!isGray || col[0] <= 0.5);
   if (mask) {
     const size = img.preserveAspect ? "contain" : "100% 100%";
     style.backgroundColor = rgbaCss([col[0], col[1], col[2], 1]);

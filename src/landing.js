@@ -21,9 +21,23 @@ export function makeLanding(React, ReactDOM, controller) {
     const imgRef = React.useRef(null);
     const pending = React.useRef(null);
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
-    const index = sceneId ? Math.max(0, EF_SCENES.findIndex((s) => s.id === sceneId)) : scheme === "light" ? 1 : 0;
-    const scene = EF_SCENES[index];
-    const nextScene = EF_SCENES[(index + 1) % EF_SCENES.length];
+    const scenes = React.useMemo(() => (
+      cfg.customLandingBg
+        ? [{ id: "custom", title: "自定义场景", label: "CUSTOM", image: cfg.customLandingBg }, ...EF_SCENES]
+        : EF_SCENES
+    ), [cfg.customLandingBg]);
+    const prevCustomBgRef = React.useRef(cfg.customLandingBg);
+    React.useEffect(() => {
+      if (cfg.customLandingBg && cfg.customLandingBg !== prevCustomBgRef.current) {
+        select("custom");
+        try { localStorage.setItem("ef-landing-scene", "custom"); } catch {}
+      }
+      prevCustomBgRef.current = cfg.customLandingBg;
+    }, [cfg.customLandingBg]);
+    const foundIdx = sceneId ? scenes.findIndex((s) => s.id === sceneId) : -1;
+    const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
+    const scene = scenes[index];
+    const nextScene = scenes[(index + 1) % scenes.length];
     React.useEffect(() => controller.subscribe(setCfg), []);
     useLayout(() => {
       if (!live) { setPane(null); return; }
@@ -88,7 +102,7 @@ export function makeLanding(React, ReactDOM, controller) {
           h("span", { className: "ef-place-copy" },
             h("span", { className: "ef-place-en" }, "TALOS-II　/　" + scene.label),
             h("strong", null, scene.title)),
-          h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (index + 1), h("span", null, " / 03"))),
+          h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (index + 1), h("span", null, " / 0" + scenes.length))),
         h("button", { type: "button", "data-ef-node": "Main/GameObject/Right", className: "ef-enter-watch",
           "data-ef-watch": "", onClick: () => controller.toggleWatchHub(true), title: "打开 Watch 菜单 · Alt + W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }),
