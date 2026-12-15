@@ -404,8 +404,10 @@ function testClient() {
   assert.ok(!clusterMatch[0].includes("left: 0"), "ef-hud-titlebar-cluster must NEVER touch left: 0");
 
   assert.ok(
-    clientCode.includes("clip-path: none !important") && clientCode.includes("backdrop-filter: none !important"),
-    "popup menus must disable clip-path and backdrop-filter to prevent checkerboard glitch",
+    clientCode.includes("clip-path: none !important") &&
+      clientCode.includes("backdrop-filter: none !important") &&
+      !clientCode.includes("z-index: 120 !important"),
+    "popup menus must disable clip-path/backdrop-filter and never stack below Settings overlay (z-index 1000)",
   );
   assert.ok(
     clientCode.includes('.AnXs9G_overlay[data-ef-radial-open="1"]') &&

@@ -1521,7 +1521,7 @@ body[data-ef-enabled="1"] [role="listbox"] {
   clip-path: none !important;
   border: 1px solid var(--ef-border-strong) !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
-  z-index: 120 !important;
+  z-index: 1200 !important;
 }
 body[data-ef-enabled="1"] [role="menu"] ._material_ri079_21,
 body[data-ef-enabled="1"] [role="listbox"] ._material_ri079_21 {
