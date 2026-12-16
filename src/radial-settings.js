@@ -318,7 +318,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
     }, [panelEl, nav, header, options, section?.btn, reduced]);
 
     if (!section || !nav || !header) return null;
-    const zh = /[\u3400-\u9fff]/.test(nav.querySelector(".AnXs9G_navTitle")?.textContent || section.label);
+    const zh = /[\u3400-\u9fff]/.test(panelEl.querySelector(".AnXs9G_navTitle")?.textContent || section.label);
     const position = String(section.index + 1).padStart(2, "0");
     const total = String(section.count).padStart(2, "0");
     const openWatch = returnHome;
@@ -386,7 +386,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
 
     useLayout(() => {
       panel.toggleAttribute("data-ef-mixing", !!cross);
-      const layers = panel.querySelectorAll(":scope > .AnXs9G_nav, :scope > .AnXs9G_content");
+      const layers = panel.querySelectorAll(":scope > :not(.ef-wpc-overlay)");
       for (const el of layers) el.inert = home;
       return () => {
         panel.removeAttribute("data-ef-mixing");
@@ -485,13 +485,13 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
         overlay?.setAttribute("data-ef-radial-open", "1");
         setPanelState(el ? { el, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
       };
-      // DSH portals its settings overlay directly to body. Streaming chat text,
-      // the Watch tree and slider edits never reach this observer.
+      // DSH appends the overlay or its populated DocumentPortal wrapper to body.
+      // Keep this shallow so chat, Watch and slider updates stay off this path.
       const observer = new MutationObserver((records) => {
         if (current?.isConnected) return;
         for (const record of records) {
           for (const child of record.addedNodes) {
-            if (child.nodeType !== 1 || !child.isConnected || !child.matches(".AnXs9G_overlay")) continue;
+            if (child.nodeType !== 1 || !child.isConnected || !child.matches(".AnXs9G_overlay, [data-document-portal]")) continue;
             const mounted = child.querySelector(panelSelector);
             if (mounted) return attach(mounted);
           }

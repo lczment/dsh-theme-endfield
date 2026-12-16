@@ -3523,7 +3523,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
     }, [panelEl, nav, header, options, section?.btn, reduced]);
 
     if (!section || !nav || !header) return null;
-    const zh = /[\u3400-\u9fff]/.test(nav.querySelector(".AnXs9G_navTitle")?.textContent || section.label);
+    const zh = /[\u3400-\u9fff]/.test(panelEl.querySelector(".AnXs9G_navTitle")?.textContent || section.label);
     const position = String(section.index + 1).padStart(2, "0");
     const total = String(section.count).padStart(2, "0");
     const openWatch = returnHome;
@@ -3591,7 +3591,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
 
     useLayout(() => {
       panel.toggleAttribute("data-ef-mixing", !!cross);
-      const layers = panel.querySelectorAll(":scope > .AnXs9G_nav, :scope > .AnXs9G_content");
+      const layers = panel.querySelectorAll(":scope > :not(.ef-wpc-overlay)");
       for (const el of layers) el.inert = home;
       return () => {
         panel.removeAttribute("data-ef-mixing");
@@ -3690,13 +3690,13 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
         overlay?.setAttribute("data-ef-radial-open", "1");
         setPanelState(el ? { el, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
       };
-      // DSH portals its settings overlay directly to body. Streaming chat text,
-      // the Watch tree and slider edits never reach this observer.
+      // DSH appends the overlay or its populated DocumentPortal wrapper to body.
+      // Keep this shallow so chat, Watch and slider updates stay off this path.
       const observer = new MutationObserver((records) => {
         if (current?.isConnected) return;
         for (const record of records) {
           for (const child of record.addedNodes) {
-            if (child.nodeType !== 1 || !child.isConnected || !child.matches(".AnXs9G_overlay")) continue;
+            if (child.nodeType !== 1 || !child.isConnected || !child.matches(".AnXs9G_overlay, [data-document-portal]")) continue;
             const mounted = child.querySelector(panelSelector);
             if (mounted) return attach(mounted);
           }
@@ -5415,7 +5415,8 @@ body[data-ef-enabled="1"] .AnXs9G_overlay,
 .AnXs9G_panel[data-ef-radial-open="1"] {
   --ef-gs-bar: clamp(60px, 8.3vh, 90px);
   --ef-gs-gutter: clamp(20px, 3.3vw, 68px);
-  --ef-gs-panel: color-mix(in srgb, var(--ef-surface-panel) 94%, transparent);
+  --ef-gs-tint: color-mix(in srgb, var(--ef-surface-base) 78%, transparent);
+  --ef-gs-center: color-mix(in srgb, var(--ef-surface-base) 64%, transparent);
   --ef-gs-rail: color-mix(in srgb, var(--ef-surface-base) 85%, transparent);
   width: 100% !important;
   max-width: 100% !important;
@@ -5426,8 +5427,26 @@ body[data-ef-enabled="1"] .AnXs9G_overlay,
   border: 0 !important;
   box-shadow: none !important;
   color: var(--ef-text);
-  background: var(--ef-surface-base) url('/endfield-theme/assets/img/bg_hud_settings_panel.png') center / cover no-repeat !important;
+  background:
+    radial-gradient(ellipse at 55% 52%, var(--ef-gs-center), var(--ef-gs-tint) 76%),
+    var(--ef-surface-base) url('/endfield-theme/assets/img/bg_hud_settings_panel.png') center / cover no-repeat !important;
   flex-direction: row !important;
+}
+/* Grid host and legacy flex host share the same backdrop. */
+.AnXs9G_panel[data-ef-radial-open="1"] > .AnXs9G_navTitle {
+  background: var(--ef-gs-rail);
+  padding-inline: clamp(20px, 2vw, 36px);
+}
+@media (min-width: 851px) {
+  .AnXs9G_panel[data-ef-radial-open="1"]:has(> .AnXs9G_options) {
+    grid-template-columns: clamp(236px, 21vw, 304px) minmax(0, 1fr);
+    grid-template-rows: var(--ef-gs-bar) minmax(0, 1fr);
+  }
+}
+@media (max-width: 850px) {
+  .AnXs9G_panel[data-ef-radial-open="1"]:has(> .AnXs9G_options) {
+    grid-template: "AnXs9G_header" auto "AnXs9G_nav" auto "AnXs9G_options" minmax(0, 1fr) / minmax(0, 1fr);
+  }
 }
 .AnXs9G_panel[data-ef-radial-open="1"] > .AnXs9G_nav {
   flex: 0 0 clamp(212px, 20vw, 304px);
@@ -5532,7 +5551,7 @@ body[data-ef-fonts="full"] .ef-gs-sidebar-foot button:first-child {
 .AnXs9G_panel[data-ef-radial-open="1"] > .AnXs9G_content {
   flex: 1 1 auto;
   min-width: 0;
-  background: var(--ef-gs-panel);
+  background: transparent;
   border-left: 1px solid var(--ef-border);
 }
 .AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_header {
@@ -5790,8 +5809,9 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 .AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]:not([data-ef-mixing])) > .AnXs9G_mask {
   background: transparent !important;
 }
-.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) > :is(.AnXs9G_nav,.AnXs9G_content) {
-  visibility: hidden !important;
+.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) > :not(.ef-wpc-overlay) {
+  /* DSH now mounts title, header and options as separate grid items. */
+  display: none !important;
   pointer-events: none !important;
 }
 .AnXs9G_panel[data-ef-radial-open="1"] > .ef-wpc-overlay {
