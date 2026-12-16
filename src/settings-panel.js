@@ -90,6 +90,49 @@ export function makeSettingsPanel(React, controller, t) {
     );
   }
 
+  // Retain the last painted preview until the newly requested file is ready.
+  // Image nodes are keyed by URL so rapid replacements discard stale loads.
+  function MediaPreview({ src, fallback, avatar }) {
+    const [shown, setShown] = React.useState(fallback);
+    const slotRef = React.useRef(null);
+    const [onscreen, setOnscreen] = React.useState(typeof IntersectionObserver !== "function");
+    React.useEffect(() => {
+      if (onscreen || !slotRef.current) return;
+      const io = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        io.disconnect();
+        setOnscreen(true);
+      }, { rootMargin: "96px" });
+      io.observe(slotRef.current);
+      return () => io.disconnect();
+    }, [onscreen]);
+    const [failed, setFailed] = React.useState(null);
+    const next = failed === src ? fallback : src;
+    const reveal = event => {
+      const img = event.currentTarget;
+      const ready = () => {
+        if (!img.isConnected) return;
+        if (!img.animate || controller.getConfig().motion === "reduced") {
+          setShown(next);
+          return;
+        }
+        const fade = img.animate([{ opacity: 0 }, { opacity: 1 }],
+          { duration: 200, easing: "ease-out", fill: "both" });
+        fade.onfinish = () => {
+          if (img.isConnected) setShown(next);
+          img.style.opacity = "1";
+          fade.cancel();
+        };
+      };
+      if (img.decode) img.decode().then(ready, ready);
+      else ready();
+    };
+    return h("span", { ref:slotRef, className: "ef-pref-thumb" + (avatar ? " ef-pref-thumb-avatar" : "") },
+      onscreen && h("img", { key: shown, src: shown, alt: "", decoding: "async", loading:"lazy", fetchPriority:"low" }),
+      onscreen && next !== shown && h("img", { key: next, src: next, alt: "", decoding: "async",
+        style: { opacity: 0 }, onLoad: reveal, onError: () => setFailed(src) }));
+  }
+
   function MediaPicker({ slot, field, value, defaultPreview, isAvatar }) {
     const inputRef = React.useRef(null);
     const [busy, setBusy] = React.useState(false);
@@ -116,11 +159,7 @@ export function makeSettingsPanel(React, controller, t) {
         h("span", null, t(field)),
         h("small", null, err ? `${t("uploadFailed")}: ${err}` : t(field + "Desc"))),
       h("div", { className: "ef-pref-controls" },
-        h("img", {
-          src: previewSrc,
-          alt: "",
-          className: isAvatar ? "ef-pref-thumb ef-pref-thumb-avatar" : "ef-pref-thumb",
-        }),
+        h(MediaPreview, { src: previewSrc, fallback: defaultPreview, avatar: isAvatar }),
         h("input", {
           ref: inputRef,
           type: "file",
@@ -184,13 +223,15 @@ export function makeSettingsPanel(React, controller, t) {
     const action = (name, onClick, disabled = false) =>
       h("button", { type: "button", className: "ef-pref-action", onClick, disabled }, t(name));
     const toggle = (field, description, extra) =>
-      row(field, h("div", { className: "ef-pref-switch", role: "group", "aria-label": t(field) },
+      row(field, h("div", { className: "ef-pref-switch", role: "group", "aria-label": t(field),
+        style: { "--ef-pick": cfg[field] ? 1 : 0, "--ef-n": 2 } },
         ...[false, true].map((state) => h("button", {
-          type: "button", key: String(state), "aria-pressed": cfg[field] === state,
+          type: "button", key: String(state), "aria-pressed": Boolean(cfg[field]) === state,
           onClick: () => save(field, state),
         }, t(state ? "on" : "off")))), description, extra);
     const choices = (field, options) =>
-      row(field, h("div", { className: "ef-pref-options", role: "group", "aria-label": t(field) },
+      row(field, h("div", { className: "ef-pref-options", role: "group", "aria-label": t(field),
+        style: { "--ef-pick": Math.max(0, options.indexOf(cfg[field])), "--ef-n": options.length } },
         ...options.map((option) => h("button", {
           type: "button", key: option, "aria-pressed": cfg[field] === option,
           onClick: () => save(field, option),

@@ -214,6 +214,7 @@ body[data-ef-fonts="full"] .ef-gs-loadbar, body[data-ef-fonts="full"] .ef-pref-l
 }
 body[data-ef-scheme="dark"] .ef-gs-loadbar-fill { background: var(--ef-yellow); }
 @media (prefers-reduced-motion: no-preference) {
+  body:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open] .AnXs9G_navList { scroll-behavior: smooth; }
   body:not([data-ef-motion="reduced"]) .ef-gs-loadbar-fill { transition: transform 180ms var(--ef-ease-out); }
 }
 .AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_close {
@@ -332,23 +333,96 @@ body[data-ef-enabled="1"] .ef-pref-row {
   padding: 3px 9px;
   font-weight: 500;
 }
-.ef-pref-switch button[aria-pressed="true"] {
-  background: #f5f5f3 url('/endfield-theme/assets/img/setting_btn_hover.png') center / 100% 100% no-repeat;
-  color: #151515;
-  font-weight: 700;
+/* A single textured plate travels behind native rows, including horizontal
+   compact tabs. Its coordinates belong to the scrollport, not the viewport. */
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList {
+  position: relative;
+  isolation: isolate;
 }
-.ef-pref-switch button[aria-pressed="false"]:hover { color: var(--ef-pref-accent); background: #303030; }
-.ef-pref-options button[aria-pressed="true"] {
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor]::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0;
+  width: var(--ef-tab-w);
+  height: var(--ef-tab-h);
+  transform: var(--ef-tab-xy);
+  background: var(--ef-yellow) url('/endfield-theme/assets/img/setting_btn_active.png') center / 100% 100% no-repeat;
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: -1;
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor] .AnXs9G_navCell {
+  color: var(--ef-text);
+  font-weight: 500;
+  border-radius: 4px;
+  background: transparent;
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor] .AnXs9G_navCell[data-ef-mark] {
+  color: #161616;
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor] .AnXs9G_navCell:not([data-ef-mark]):hover {
+  background-color: color-mix(in srgb, var(--ef-text) 8%, transparent);
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navCell[data-ef-mark]::before { opacity: 1; }
+
+/* Equal tracks keep the selected plate under the right label at any zoom. */
+.ef-pref-options, .ef-pref-switch {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--ef-n), 1fr);
+  align-items: stretch;
+}
+.ef-pref-options::before, .ef-pref-switch::before {
+  content: "";
+  position: absolute;
+  top: 2px; bottom: 2px; left: 2px;
+  width: calc((100% - 4px) / var(--ef-n));
+  border-radius: 2px;
   background: var(--ef-pref-accent);
-  color: #171717;
-  font-weight: 700;
+  transform: translateX(calc(var(--ef-pick) * 100%));
+  pointer-events: none;
+  z-index: -1;
+}
+.ef-pref-switch::before {
+  background: #f5f5f3 url('/endfield-theme/assets/img/setting_btn_hover.png') center / 100% 100% no-repeat;
+}
+.ef-pref-switch button[aria-pressed="true"], .ef-pref-options button[aria-pressed="true"] {
+  color: #151515;
+}
+.ef-pref-switch button[aria-pressed="false"]:hover { color: var(--ef-pref-accent); }
+.ef-pref-options button[aria-pressed="false"]:hover {
+  background: color-mix(in srgb, var(--ef-pref-ink) 9%, transparent);
+}
+@keyframes ef-gs-count-in {
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_navList { scroll-behavior: smooth; }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_navList[data-ef-cursor]::before {
+    transition: transform 220ms cubic-bezier(.22,.74,.19,1), width 175ms ease-out, height 175ms ease-out;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.ef-pref-options,.ef-pref-switch)::before {
+    transition: transform 198ms cubic-bezier(.2,.8,.2,1);
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_navCell::before {
+    transition: opacity 145ms ease, background-color 135ms ease;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .ef-gs-total {
+    animation: ef-gs-count-in 175ms ease-out;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .ef-gs-loadbar {
+    transition: flex-basis 180ms ease-out, opacity 130ms ease-out;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .ef-gs-top-header { transition: gap 180ms ease-out; }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.ef-pref-action,.ef-gs-sidebar-foot button,.AnXs9G_close,.ef-pref-level input) {
+    transition: color 125ms ease, background-color 140ms ease, opacity 140ms ease, scale 125ms ease;
+  }
 }
 .ef-preferences .ef-pref-action {
   border: 1px solid var(--ef-border-strong, var(--dsw-alias-border-l2));
   background: var(--ef-pref-cell);
-}
-.ef-pref-options button[aria-pressed="false"]:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
 }
 .ef-preferences button:disabled, .ef-preferences input:disabled { opacity: .48; cursor: default; }
 .ef-pref-level input { width: clamp(140px, 16vw, 300px); margin: 0; accent-color: var(--ef-pref-ink); }
@@ -357,13 +431,21 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 .ef-pref-footer { display: flex; justify-content: flex-end; }
 .ef-pref-footer .ef-pref-action { min-height: 38px; padding: 6px 22px; }
 .ef-pref-thumb {
+  position: relative;
+  overflow: hidden;
+  display: inline-block;
   width: 56px;
   height: 34px;
-  object-fit: cover;
   border: 1px solid var(--ef-border-strong, var(--dsw-alias-border-l2));
   border-radius: 2px;
   background: #14171c;
   flex: none;
+}
+.ef-pref-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
 }
 .ef-pref-thumb-avatar {
   width: 34px;
@@ -397,7 +479,8 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
   .AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navCell { height: 36px; font-size: 13px; gap: 7px; }
   .AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navCell::before { max-width: 19px; }
   .AnXs9G_panel[data-ef-radial-open="1"] > .AnXs9G_content { min-height: 0; border: 0; }
-  .ef-gs-loadbar { display: none; }
+  .ef-gs-loadbar { min-width: 0; flex-basis: 0; opacity: 0; overflow: hidden; }
+  .ef-gs-top-header { gap: 0; }
   .ef-gs-sidebar-foot { border: 0; gap: 4px; padding: 0; flex: none; }
   .ef-gs-sidebar-foot button { padding: 0 9px; white-space: nowrap; }
 }
@@ -408,7 +491,9 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
-.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) {
+/* Prepare the backdrop only once Watch fully covers it. Native controls
+   stay hidden and inert. Clear the plate before any workspace exit. */
+.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]):not(:has(> [data-ef-opaque])) {
   background: transparent !important;
 }
 .AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]:not([data-ef-mixing])) > .AnXs9G_mask {

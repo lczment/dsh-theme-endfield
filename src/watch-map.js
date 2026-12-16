@@ -201,7 +201,26 @@ function makeWatchChart(canvas) {
 }
 
 let parkedTerrain = null;
+let prepareId = null;
+// Compile once when the browser has idle time. Reuse the same bounded,
+// disposable surface as a recently closed Watch. No drawing loop runs here.
+export function prepareWatchTerrain() {
+  if (typeof window === "undefined" || !window.requestIdleCallback || prepareId !== null ||
+      parkedTerrain || navigator.connection?.saveData) return;
+  prepareId = window.requestIdleCallback(() => {
+    prepareId = null;
+    if (parkedTerrain || document.hidden || !document.body?.hasAttribute("data-ef-enabled") ||
+        document.querySelector(".ef-map-field") || document.body.dataset.efMotion === "reduced") return;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 4;
+    canvas.setAttribute("aria-hidden", "true");
+    const engine = createWatchTerrain(canvas);
+    if (engine) parkedTerrain = { canvas, engine, timer: setTimeout(releaseWatchTerrain, 20000) };
+  });
+}
 export function releaseWatchTerrain() {
+  if (prepareId !== null) window.cancelIdleCallback?.(prepareId);
+  prepareId = null;
   if (!parkedTerrain) return;
   clearTimeout(parkedTerrain.timer);
   parkedTerrain.engine.dispose();
@@ -227,6 +246,40 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const hint = root.querySelector(".ef-map-help");
   const defaultHint = hint.textContent;
   const current = sites.find(site => site.active) || { x:0, z:0 };
+  const readouts = new Map();
+  function changeLabel(label, text) {
+    const old = readouts.get(label);
+    if (old?.target === text || (!old && label.textContent === text)) return;
+    const alpha = old ? Number(getComputedStyle(label).opacity) : 1;
+    old?.effect.cancel();
+    if (reduced || !label.animate || suspended) {
+      label.textContent = text;
+      readouts.delete(label);
+      return;
+    }
+    const run = { target: text, effect: null };
+    readouts.set(label, run);
+    const reveal = () => {
+      if (dead || readouts.get(label) !== run) return;
+      run.effect?.cancel();
+      label.textContent = text;
+      run.effect = label.animate([{opacity:0, translate:"0 4px"}, {opacity:1, translate:"none"}],
+        {duration:130, easing:"ease-out"});
+      run.effect.onfinish = () => { if (readouts.get(label) === run) readouts.delete(label); };
+    };
+    if (alpha < .05) reveal();
+    else {
+      run.effect = label.animate([{ opacity:alpha }, { opacity:0 }], { duration:66*alpha, fill:"both" });
+      run.effect.onfinish = reveal;
+    }
+  }
+  function stopReadouts() {
+    for (const [label, run] of readouts) {
+      run.effect.cancel();
+      label.textContent = run.target;
+    }
+    readouts.clear();
+  }
   let velocity = 0, returnAt = -Infinity, leftSurface = false;
   let slowFrames = 0, held = null;
   // The transparent rotating rings are much larger than the map itself.
@@ -249,7 +302,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     }
   }
   const initial = caption.textContent;
-  const view = { ...watchHomeView };
+  const view = { ...watchHomeView, orbitX: current.x, orbitZ: current.z };
   const goal = { ...view };
   let canvas, engine, span, frame = 0, drag, flight, preview = null;
   let intro = 0, introStart = 0, introTimer = 0, last = 0, dead = false, suspended = false;
@@ -258,16 +311,26 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const schedule = () => {
     if (!dead && !suspended && !frame && !document.hidden) frame = requestAnimationFrame(update);
   };
+  let resizeTimer = 0;
+  // Keep the current texture while dragging the window. Reallocate its pixel
+  // buffer once at rest, immediately before drawing the replacement frame.
+  let nextSize = 0;
   const resize = () => {
+    if (dead || suspended) return;
     const viewport = root.closest(".ef-ugui-viewport");
     const scale = viewport ? Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080) : 1;
+    if (scale <= 0 || !field.clientWidth) return;
     span = field.clientWidth;
     // Contours use fwidth and orbit paths use texel size. Keep the same
     // pixel grid through motion and rest, including under frame pressure.
     const size = watchClamp(Math.round(span * extentScale * scale * (window.devicePixelRatio || 1)), 336, 960);
-    if (canvas.width !== size) canvas.width = canvas.height = size;
+    nextSize = size;
     schedule();
   };
+  function resizeSoon() {
+    clearTimeout(resizeTimer);
+    if (!dead && !suspended) resizeTimer = setTimeout(resize, 105);
+  }
   function install(planar) {
     canvas?.removeEventListener("webglcontextlost", lost);
     engine?.dispose();
@@ -293,7 +356,8 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   }
   function update(now) {
     frame = 0;
-    if (dead || document.hidden) return;
+    if (dead || suspended || document.hidden || !span) return;
+    if (nextSize && canvas.width !== nextSize) canvas.width = canvas.height = nextSize;
     const dt = last ? watchClamp(now-last,1,76) : 16;
     last = now;
     let moving = false;
@@ -335,7 +399,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
         moving = true;
       }
       const blend = reduced ? 1 : 1 - Math.exp(-dt / (drag ? 28 : 74));
-      for (const k of ["yaw","tilt","longitude","latitude","focusX","focusZ"]) {
+      for (const k of ["yaw","tilt","longitude","latitude","focusX","focusZ","orbitX","orbitZ"]) {
         const diff = goal[k] - view[k];
         if (Math.abs(diff) < .0008 || reduced) view[k] = goal[k];
         else { view[k] += diff * blend; moving = true; }
@@ -355,14 +419,13 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     const mode = camera.t >= .98 ? "orbit" : camera.t > .001 ? "transit" : "surface";
     if (root.dataset.view !== mode) {
       root.dataset.view = mode;
-      hint.textContent = mode === "orbit" ? "拖动星球　/　滚轮拉近返回地表" : defaultHint;
+      changeLabel(hint, mode === "orbit" ? "拖动星球　/　滚轮拉近返回地表" : defaultHint);
     }
     markers.style.opacity = String(camera.signals);
     markers.style.visibility = camera.signals > .02 ? "visible" : "hidden";
     horizon.style.opacity = String(1-camera.cover);
     if (camera.cover > 0) {
-      const target = preview || current;
-      let [u,v,facing] = projectWatchGlobe(target.x,target.z,camera);
+      let [u,v,facing] = projectWatchGlobe(view.orbitX,view.orbitZ,camera);
       if (planar && facing>0) {
         // The fallback maps each parallel linearly across its visible chord.
         const halfChord = Math.sqrt(Math.max(0,(camera.r*.5)**2-(v-.5)**2));
@@ -385,7 +448,9 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
         const [x,y] = project(site.x, site.z, camera);
         const pin = pins[i];
         // A zoomed-out-of-view site remains reachable from the banner.
-        pin.style.visibility = Math.hypot(x-.5,y-.5) > .458 ? "hidden" : "visible";
+        const fade = watchClamp((.458 - Math.hypot(x-.5,y-.5)) / .052, 0, 1);
+        pin.style.opacity = String(fade * fade * (3 - 2 * fade));
+        pin.style.visibility = fade > 0 ? "visible" : "hidden";
         pin.style.transform = "translate3d(" + (x*span).toFixed(2) + "px," + (y*span).toFixed(2) + "px,0)";
         // Flip toward the centre near the upper rim. Hysteresis prevents
         // repeated flips while a marker crosses the boundary during a drag.
@@ -399,7 +464,9 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const highlight = (site, fromBanner = false) => {
     if (flight || drag || preview === site) return;
     preview = site;
-    caption.textContent = site ? site.title : initial;
+    changeLabel(caption, site ? site.title : initial);
+    goal.orbitX = (site || current).x;
+    goal.orbitZ = (site || current).z;
     for (let i = 0; i < sites.length; i++) {
       const match = site === sites[i];
       pins[i].toggleAttribute("data-preview", match);
@@ -408,8 +475,9 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
       if (match && row && !fromBanner) {
         const list = row.parentElement;
         const top = row.offsetTop, bottom = top + row.offsetHeight;
-        if (top < list.scrollTop) list.scrollTop = top;
-        else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+        const next = top < list.scrollTop ? top : bottom > list.scrollTop + list.clientHeight
+          ? bottom - list.clientHeight : null;
+        if (next !== null) list.scrollTo({top:next, behavior:reduced ? "instant" : "smooth"});
       }
     }
     if (fromBanner || !site) {
@@ -508,17 +576,42 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   field.addEventListener("pointermove", move);
   field.addEventListener("lostpointercapture", end);
   document.addEventListener("visibilitychange", visible);
-  window.addEventListener("resize", resize);
-  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resizeSoon) : null;
+  if (!observer) window.addEventListener("resize", resizeSoon);
   observer?.observe(root.closest(".ef-ugui-viewport") || root);
   apiRef.current = {
     highlight, reset, deploy,
+    setReduced(value) {
+      if (value === reduced) return;
+      reduced = value;
+      if (value) {
+        stopReadouts();
+        clearTimeout(introTimer);
+        introTimer = intro = 0;
+        view.rise = view.scan = 1;
+        root.removeAttribute("data-deploy");
+      }
+      schedule();
+    },
     suspend(value) {
+      if (value === suspended) return;
       suspended = value;
       if (value) {
+        clearTimeout(resizeTimer);
         cancelAnimationFrame(frame);
         frame = last = 0;
-      } else schedule();
+        end();
+        stopReadouts();
+        if (introTimer) {
+          clearTimeout(introTimer);
+          introTimer = 0;
+          intro = -1;
+        }
+      } else {
+        if (intro < 0) view.rise = view.scan = 0;
+        resize();
+        schedule();
+      }
     },
     flyTo(site) {
       if (flight || reduced) return;
@@ -534,6 +627,8 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   };
   return () => {
     dead = true;
+    stopReadouts();
+    clearTimeout(resizeTimer);
     clearTimeout(introTimer);
     root.removeAttribute("data-deploy");
     balanceFrame(0,false);
@@ -549,7 +644,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     field.removeEventListener("pointerdown", start);
     field.removeEventListener("pointermove", move);
     field.removeEventListener("lostpointercapture", end);
-    window.removeEventListener("resize", resize);
+    if (!observer) window.removeEventListener("resize", resizeSoon);
     document.removeEventListener("visibilitychange", visible);
     canvas.removeEventListener("webglcontextlost", lost);
     canvas.remove();
@@ -568,7 +663,8 @@ export function makeWatchMap(React, LiveClock) {
   return React.memo(function WatchMap({ sessions, api, navigate, reduced, busy, title, create }) {
     const root = React.useRef(null);
     const selected = sessions.find(s => s.active);
-    useLayout(() => mountWatchCamera(root.current, sessions, reduced, api), [sessions, reduced, api]);
+    useLayout(() => mountWatchCamera(root.current, sessions, reduced, api), [sessions, api]);
+    useLayout(() => api.current?.setReduced(reduced), [api, reduced]);
     return h("section", { ref: root, className: "ef-ugui-center-map", "aria-label": "塔卫二会话地图" },
       h("div", {
         className: "ef-map-field", role: "group", "aria-label": "拖动旋转，滚轮拉远至轨道，拉近返回地表，双击复位",

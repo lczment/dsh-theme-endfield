@@ -61,8 +61,8 @@ export function buildStylesheet() {
 }
 
 @keyframes ef-prts-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%, 100% { scale: .7; }
+  50% { scale: 1.25; }
 }
 @keyframes ef-click-burst {
   0% { opacity: 0.85; transform: translate(-50%, -50%) scale(0.32) rotate(0deg); }
@@ -202,7 +202,17 @@ body[data-ef-scheme=light] .ef-sound-key img { filter: brightness(0); }
 .ef-hud-clock { min-width: 38px; letter-spacing: .04em; font: 500 11px 'EF-Orbitron',monospace; }
 .ef-hud-dot { width: 4px; height: 4px; background: var(--ef-text-dim); margin: 0 4px 0 9px; }
 .ef-hud-dot[data-busy="1"] { background: var(--ef-ok); }
-body:not([data-ef-motion=reduced]) .ef-hud-dot[data-busy="1"] { animation: ef-prts-pulse 1s ease-in-out infinite; }
+body:not([data-ef-motion=reduced]) .ef-hud-dot {
+  position: relative; transition: background-color 160ms ease;
+}
+body:not([data-ef-motion=reduced]) .ef-hud-dot::after {
+  content: ""; position: absolute; inset: -2px;
+  background: var(--ef-ok); opacity: 0; transition: opacity 180ms ease;
+  pointer-events: none;
+}
+body:not([data-ef-motion=reduced]) .ef-hud-dot[data-busy="1"]::after {
+  opacity: .45; animation: ef-prts-pulse 1.1s ease-in-out infinite;
+}
 html:not([data-windows-titlebar]) .ef-hud-titlebar-cluster { right: 16px; }
 @media(max-width: 850px) { .ef-hud-clock,.ef-hud-dot { display: none; } }
 @media(max-width: 730px) { .ef-hud-titlebar-cluster :is(.ef-preset-key,.ef-sound-key) { display: none; } }
@@ -218,7 +228,7 @@ html:not([data-windows-titlebar]) .ef-hud-titlebar-cluster { right: 16px; }
   border: 0; padding: 0;
   display: grid; place-items: center;
   color: #fff; cursor: pointer;
-  animation: ef-release 180ms 1250ms linear both;
+  animation: ef-boot-enter 140ms ease-out both;
 }
 .ef-boot-box {
   width: min(36vw, 42vh, 340px);
@@ -232,7 +242,7 @@ html:not([data-windows-titlebar]) .ef-hud-titlebar-cluster { right: 16px; }
   align-items: center; gap: 10px; font: 700 14px 'EF-Bender',sans-serif; letter-spacing: .14em;
 }
 .ef-boot-state img { width: 27px; height: 27px; }
-@keyframes ef-release { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ef-boot-enter { from { opacity: 0; } to { opacity: 1; } }
 .ef-click-burst {
   position: fixed; width: 35px; height: 35px; object-fit: contain;
   pointer-events: none; z-index: 125;
@@ -308,7 +318,7 @@ body[data-ef-scheme=light] .ef-scenery {
   object-fit: cover; object-position: 50% 53%;
   opacity: 0;
   z-index: 0;
-  will-change: opacity, transform;
+
 }
 .ef-landscape-prev { opacity: 1; z-index: 0; }
 .ef-landscape[data-ready] { opacity: 1; }
@@ -361,7 +371,23 @@ body[data-ef-hero="1"] .WOwLGG_fishHitbox { width: 100%; display: flex; }
 .ef-enter-watch img { width: 19px; height: 19px; filter: brightness(0); object-fit: contain; }
 .ef-enter-watch kbd { font: 700 11px 'EF-Bender',sans-serif; border-left: 1px solid #14141455; padding-left: 10px; }
 .ef-hero-emblem .ef-enter-watch:is(:hover,:focus-visible) { background: #fff; color: #141414; }
-.ef-place:is(:hover,:focus-visible) strong { text-decoration: underline; text-decoration-color: var(--ef-yellow); text-underline-offset: .14em; }
+.ef-place-copy strong { position: relative; align-self: flex-start; }
+.ef-place-copy strong::after {
+  content: ""; position: absolute; inset: auto 0 -3px; height: 2px;
+  background: var(--ef-yellow); transform-origin: left; transform: scaleX(0);
+}
+.ef-place:is(:hover,:focus-visible) strong::after { transform: scaleX(1); }
+body:not([data-ef-motion=reduced]) .ef-place-copy strong::after { transition: transform 170ms var(--ef-ease-out); }
+.ef-place { position: relative; }
+@keyframes ef-place-out { to { opacity: 0; transform: translateY(-5px); } }
+@keyframes ef-place-in { from { opacity: 0; transform: translateY(6px); } }
+body:not([data-ef-motion=reduced]) .ef-place-meta[data-old] { animation: ef-place-out 120ms ease-in both; }
+body:not([data-ef-motion=reduced]) .ef-place-meta[data-old] + .ef-place-meta { animation: ef-place-in 195ms 90ms var(--ef-ease-out) both; }
+.ef-place-meta { display: inline-flex; gap: 12px; align-items: center; min-width: 0; }
+.ef-place-meta[data-old] { position: absolute; left: 36px; pointer-events: none; }
+@media (max-width: 650px) { .ef-place-meta[data-old] { left: 0; } }
+.ef-scenery[data-departing] { z-index: 1; pointer-events: none; }
+
 body[data-ef-hero="1"] .an3WzG_heroWorkspaceRow { padding-inline: 16px; margin: 0; }
 body[data-ef-hero="1"] .an3WzG_heroWorkspaceRow :is(.WOwLGG_workspace,.WOwLGG_workspaceLabel) { color: var(--ef-text); }
 @media (max-height: 650px) {
@@ -393,7 +419,7 @@ body[data-ef-enabled="1"] .wtg9ga_root:not(.wtg9ga_collapsed) .wtg9ga_newSession
 body[data-ef-enabled="1"] :is(.wtg9ga_panelRow,.wnFoaW_sessionRow,.wnFoaW_projectRow) { border-radius: 2px; }
 body[data-ef-enabled="1"] :is(.wtg9ga_panelActive,.wnFoaW_sessionRow.wnFoaW_selected) {
   background: var(--dsw-alias-interactive-bg-active) !important; box-shadow: inset 3px 0 var(--ef-yellow);
-  font-weight: 600; color: var(--ef-text);
+  color: var(--ef-text);
 }
 body[data-ef-enabled="1"] .wtg9ga_panelList { border-bottom: 1px solid var(--ef-border); padding-bottom: 10px; }
 body[data-ef-enabled="1"] .wtg9ga_footArea { border-top: 1px solid var(--ef-border); }
@@ -528,6 +554,52 @@ body[data-ef-scheme=dark] .ef-quick-toggle[data-active="1"] .ef-quick-dot { back
 }
 @media(prefers-reduced-motion: reduce) {
   .ef-hud-root *, .ef-scenery * { transition: none !important; animation: none !important; }
+}
+
+/* The document transition exists only for discrete appearance changes. */
+html[data-ef-appearance]::view-transition { pointer-events: none; }
+html[data-ef-appearance]::view-transition-group(root) { animation-duration: 205ms; }
+html[data-ef-appearance]::view-transition-old(root),
+html[data-ef-appearance]::view-transition-new(root) {
+  animation-duration: 205ms; animation-timing-function: cubic-bezier(.26,.66,.26,1);
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-conversation-content]::after {
+  transition: opacity 165ms ease;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_card,.wtg9ga_newSession,.wnFoaW_projectRow,[role=menuitem]) {
+  transition: border-color 135ms ease, box-shadow 165ms ease, color 130ms ease, background-color 130ms ease;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.wtg9ga_root,.mP3x-q_frame) :is(.wnFoaW_sessionRow,.wtg9ga_panelRow) {
+  transition: color 135ms ease, background-color 145ms ease, box-shadow 165ms ease, scale 125ms ease-out;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-chat-group-part="response"] .xMeOpW_root::before {
+  transition: color 150ms ease;
+}
+/* Fade compact header details without moving the native window controls. */
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-ef-motion=reduced]) :is(.ef-hud-titlebar-cluster,.ef-hud-clock,.ef-hud-dot,.ef-enter-watch kbd,.ef-page-no,.ef-place > img,.ef-enter-watch img) {
+    transition: opacity 135ms ease, visibility 135ms, background-color 150ms ease;
+  }
+  @media (max-width: 850px) {
+    body:not([data-ef-motion=reduced]) :is(.ef-hud-clock,.ef-hud-dot) {
+      display: inline-block; opacity: 0; visibility: hidden; position: absolute; right: 0;
+    }
+  }
+  @media (max-width: 590px) {
+    body:not([data-ef-motion=reduced]) .ef-hud-titlebar-cluster {
+      display: flex; opacity: 0; visibility: hidden; pointer-events: none;
+    }
+  }
+  @supports (transition-behavior: allow-discrete) {
+    body:not([data-ef-motion=reduced]) :is(.ef-enter-watch kbd,.ef-page-no,.ef-place > img,.ef-enter-watch img) {
+      transition: opacity 130ms, display 130ms allow-discrete;
+    }
+    @starting-style {
+      body:not([data-ef-motion=reduced]) :is(.ef-enter-watch kbd,.ef-page-no,.ef-place > img,.ef-enter-watch img) { opacity: 0; }
+    }
+    @media(max-width:840px) { .ef-enter-watch kbd,.ef-page-no { opacity: 0; } }
+    @media(max-width:650px) { .ef-place > img,.ef-enter-watch img { opacity: 0; } }
+  }
 }
 
 /* === 14. Fix Popup Menu Checkerboard & Stacking Glitch === */
@@ -766,19 +838,19 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   letter-spacing: 0.1em;
 }
 
-/* Deliberate, slow GPU disappear/reappear on underlying DSH workspace when Watch/Settings opens/closes.
+/* Share one response curve with the Watch and settings layers.
    Never apply transform to .mP3x-q_centerCol / .mP3x-q_rightbarCol / .an3WzG_header, because
    they contain position:fixed titlebar corner controls and floating panels. */
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.an3WzG_body, .wtg9ga_root, .mP3x-q_bottomRow) {
-  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 340ms cubic-bezier(.22,.8,.26,1), opacity 320ms cubic-bezier(.22,.8,.26,1);
   transform-origin: center center;
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.an3WzG_body, .wtg9ga_root, .mP3x-q_bottomRow) {
-  transform: scale(0.94) translate3d(0, 14px, 0);
+  transform: scale(.975) translate3d(0, 7px, 0);
   opacity: 0;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_rightbarCol, .an3WzG_header > :not([data-conversation-header-corner])) {
-  transition: opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 320ms cubic-bezier(.22,.8,.26,1);
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_rightbarCol, .an3WzG_header > :not([data-conversation-header-corner])) {
   opacity: 0;

@@ -23,8 +23,6 @@ export function buildWatchPolish() {
   pointer-events: none;
 }
 .ef-wpc-bg {
-  object-fit: cover;
-  object-position: center;
   transform: translateZ(0);
   will-change: transform, opacity;
 }
@@ -41,7 +39,6 @@ export function buildWatchPolish() {
   color: #131313; background: #f5de27; border: 0; padding: 7px 13px; cursor: pointer;
 }
 .ef-ugui-clickable, .ef-ugui-clickable:hover {
-  transition: none;
   filter: none;
 }
 .ef-ugui-clickable:not(.ef-ugui-backdrop):is(:hover, :focus-visible) { z-index: 5; }
@@ -186,7 +183,7 @@ export function buildWatchPolish() {
   border-radius: 50%;
 }
 .ef-map-mast {
-  top: 0; height: 54px; width: 2px; transform: translateX(-50%);
+  top: 54px; height: 54px; width: 2px; transform: translate(-50%, -100%);
   background: currentColor; box-shadow: 0 1px 4px #000;
 }
 .ef-map-mast span {
@@ -194,8 +191,8 @@ export function buildWatchPolish() {
   color: #0c1518; background: var(--signal); font: 700 19px/1 'EF-Bender', monospace;
   box-shadow: 0 2px 6px #0610199c;
 }
-.ef-map-pin[data-below] .ef-map-mast { top: 16px; }
-.ef-map-pin[data-below] .ef-map-mast span { bottom: 0; }
+.ef-map-pin[data-below] .ef-map-mast { top: 16px; transform: translate(-50%, 0); }
+.ef-map-pin[data-below] .ef-map-mast span { transform: translateY(26px); }
 .ef-map-pin:is([data-preview],:focus-visible) .ef-map-mast span {
   outline: 2px solid var(--signal); outline-offset: 4px;
 }
@@ -233,7 +230,7 @@ export function buildWatchPolish() {
   }
   body:not([data-ef-motion="reduced"]) .ef-map-mast span { transition: background-color .12s; }
   .ef-ugui-center-map[data-deploy="running"] .ef-map-pin {
-    animation: ef-map-pin-rise 260ms 330ms both var(--ef-ease-out);
+    animation: ef-map-pin-rise 260ms 330ms backwards var(--ef-ease-out);
   }
   .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(2n) { animation-delay: 425ms; }
   .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(3n) { animation-delay: 500ms; }
@@ -242,7 +239,7 @@ export function buildWatchPolish() {
     animation: ef-map-away 320ms both;
   }
   .ef-ugui-center-map[data-flying] .ef-map-pin:not([data-preview]),
-  .ef-ugui-center-map[data-flying] .ef-map-readout { opacity: 0; transition: opacity .14s; }
+  .ef-ugui-center-map[data-flying] .ef-map-readout { opacity: 0 !important; transition: opacity .14s; }
 }
 @keyframes ef-map-pin-rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: none; } }
 @keyframes ef-map-deploy { from { opacity: 0; transform: scale(.68); } 52% { opacity: 1; } to { opacity: 1; transform: none; } }
@@ -287,7 +284,23 @@ export function buildWatchPolish() {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 .ef-ugui-op-avatar { width: 98px; height: 98px; overflow: hidden; border-radius: 4px; }
-.ef-ugui-op-portrait { width: 100%; height: 100%; object-fit: cover; }
+.ef-ugui-op-portrait { position: relative; width: 100%; height: 100%; }
+:is(.ef-ugui-op-portrait,.ef-wpc-bg) > img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
+}
+.ef-wpc-toast[aria-hidden=true] { opacity: 0; translate: 0 -7px; visibility: hidden; }
+.ef-watch-dual { position: absolute; inset: 0; pointer-events: none; }
+.ef-watch-dual[data-alternate=true] > :first-child,
+.ef-watch-dual[data-alternate=false] > :last-child { opacity: 0 !important; }
+.ef-watch-label { position: relative; display: inline-block; white-space: nowrap; }
+.ef-watch-label > span { display: inline-block; }
+.ef-ugui-card-label .ef-ugui-text > .ef-watch-label { overflow: visible; }
+.ef-watch-label[data-before]::before {
+  content: attr(data-before); position: absolute; left: 50%; translate: -50% 0;
+  white-space: nowrap; opacity: 0; pointer-events: none;
+}
+@keyframes ef-watch-label-old { from {opacity: 1; transform: translateY(0)} to {opacity: 0; transform: translateY(-4px)} }
+@keyframes ef-watch-label-new { from {opacity: 0; transform: translateY(4px)} to {opacity: 1; transform: translateY(0)} }
 .ef-ugui-op-meta { overflow: hidden; }
 .ef-ugui-op-name { font-size: 26px; line-height: 1.25; }
 .ef-ugui-op-uid {
@@ -417,16 +430,52 @@ export function buildWatchPolish() {
 .ef-ugui-btab.active {
   background-color: rgba(12,15,18,.92);
   color: #ffeb21;
-  background-image: url('/endfield-theme/assets/watch_sprites/ui_main_menu_prgs_nml_29329.png');
-  background-blend-mode: luminosity;
-  background-position: center bottom;
-  background-size: 100% 3px;
-  background-repeat: no-repeat;
 }
+.ef-ugui-banner-tabs::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 3px;
+  width: calc(50% - 2px); pointer-events: none;
+  background: url('/endfield-theme/assets/watch_sprites/ui_main_menu_prgs_nml_29329.png') center / 100% 100% no-repeat;
+}
+.ef-ugui-banner-tabs[data-mode=settings]::after { transform: translateX(calc(100% + 4px)); }
+.ef-ugui-banner-tabs[data-paged=true]::after { width: calc(50% - 41px); }
 .ef-ugui-btab:is(:hover,:focus-visible) { color: white; }
-.ef-ugui-next { flex: 0 0 74px; }
+.ef-ugui-next { flex: 0 0 74px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.ef-ugui-next:disabled {
+  flex-basis: 0; padding-inline: 0; opacity: 0; margin-left: -4px; visibility: hidden; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-ef-motion=reduced]) .ef-ugui-banner-tabs::after {
+    transition: transform 195ms cubic-bezier(.2,.76,.22,1), width 165ms ease;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-ugui-btab.ef-ugui-next {
+    transition: flex-basis 165ms ease, padding 165ms ease, margin-left 165ms ease,
+      opacity 125ms ease, visibility 165ms, scale 115ms ease, background-color 125ms ease, color 125ms ease;
+  }
+  body:not([data-ef-motion=reduced]) .ef-ugui-session-btn {
+    transition: color 130ms, border-color 130ms, background-color 130ms;
+  }
+  body:not([data-ef-motion=reduced]) :is(.ef-map-number,.ef-map-pin) { transition: color 128ms; }
+  body:not([data-ef-motion=reduced]) :is(.ef-map-mast,.ef-map-mast span) {
+    transition: transform 150ms ease-out, background-color 120ms;
+  }
+  body:not([data-ef-motion=reduced]) :is(.ef-ugui-factory-light,.ef-watch-dual > *) { transition: opacity 140ms; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-watch-state.ef-ugui-clickable {
+    transition: opacity 160ms, scale 150ms cubic-bezier(.2,.8,.3,1);
+  }
+  body:not([data-ef-motion=reduced]) .ef-wpc-toast {
+    transition: opacity 155ms ease, translate 180ms ease, visibility 180ms;
+  }
+  body:not([data-ef-motion=reduced]) .ef-watch-label[data-before]::before {
+    animation: ef-watch-label-old 110ms ease-in both;
+  }
+  body:not([data-ef-motion=reduced]) .ef-watch-label[data-before] > span {
+    animation: ef-watch-label-new 145ms 60ms ease-out backwards;
+  }
+  body:not([data-ef-motion=reduced]) .ef-ugui-op-uid { transition: opacity 145ms; }
+}
+
 @media (max-width: 1040px), (max-height: 660px) {
-  .ef-ugui-op-uid { display: none; }
+  .ef-ugui-op-uid { opacity: 0; }
   .ef-ugui-op-name { font-size: 30px; }
   .ef-ugui-op-status, .ef-ugui-banner-clock { font-size: 21px; }
   .ef-ugui-btab, .ef-ugui-btab.active { font-size: 22px; }

@@ -20,7 +20,7 @@ export function makeLanding(React, ReactDOM, controller) {
     const scenery = React.useRef(null);
     const imgRef = React.useRef(null);
     const prevImgRef = React.useRef(null);
-    const pending = React.useRef(null);
+
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
       cfg.customLandingBg
@@ -42,10 +42,36 @@ export function makeLanding(React, ReactDOM, controller) {
     }, [cfg.customLandingBg]);
     const foundIdx = sceneId ? scenes.findIndex((s) => s.id === sceneId) : -1;
     const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
-    const scene = scenes[index];
+    const requested = scenes[index];
+    const [scene, display] = React.useState(requested);
+    const [failedImage, fail] = React.useState(null);
+    const fallback = EF_SCENES[scheme === "light" ? 1 : 0];
+    const target = requested.image === failedImage ? fallback : requested;
     const nextScene = scenes[(index + 1) % scenes.length];
     const [prevScene, setPrevScene] = React.useState(null);
-    const fadeTimerRef = React.useRef(null);
+    // Keep a decoded plate on screen, coalescing rapid requests to the last
+    // destination. A scheme change or uploaded image takes this same path.
+    useLayout(() => {
+      if (!live || !pane) {
+        if (prevScene) setPrevScene(null);
+        return;
+      }
+      if (prevScene || target === scene) return;
+      if (scene.image === target.image) { display(target); return; }
+      let cancelled = false;
+      const image = new Image();
+      image.decoding = "async";
+      image.src = target.image;
+      const commit = () => {
+        if (cancelled) return;
+        if (cfg.motion !== "reduced") setPrevScene(scene);
+        display(target);
+      };
+      const failed = () => { if (!cancelled) fail(target.image); };
+      if (image.decode) image.decode().then(commit, failed);
+      else { image.onload = commit; image.onerror = failed; }
+      return () => { cancelled = true; image.onload = image.onerror = null; };
+    }, [live, pane, target, scene, prevScene, cfg.motion]);
     React.useEffect(() => controller.subscribe(setCfg), []);
     useLayout(() => {
       if (!live) { setPane(null); return; }
@@ -72,85 +98,68 @@ export function makeLanding(React, ReactDOM, controller) {
         setPrevScene(null);
         return;
       }
-      const duration = 420;
-      const easing = "cubic-bezier(0.16, 0.88, 0.24, 1)";
-      const incoming = imgRef.current.animate(
-        [
-          { opacity: 0, transform: "translate3d(18px, 0, 0) scale(1.03) translateZ(0)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
-        ],
-        { duration, easing, fill: "both" },
-      );
-      const outgoing = prevImgRef.current?.animate?.(
-        [
-          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
-          { opacity: 0, transform: "translate3d(-12px, 0, 0) scale(1.015) translateZ(0)" },
-        ],
-        { duration, easing, fill: "both" },
-      );
-      let done = false;
+      const timing = { duration: 380, easing: "cubic-bezier(.2,.72,.22,1)", fill: "both" };
+      const incoming = imgRef.current.animate([
+        { opacity: 0, transform: "translate3d(12px,0,0) scale(1.025)" },
+        { opacity: 1, transform: "none" },
+      ], timing);
+      // The old image stays opaque beneath the incoming layer. Fading both
+      // at once would expose the backdrop midway through the transition.
+      const outgoing = prevImgRef.current?.animate?.([
+        { transform: "none" }, { transform: "translate3d(-10px,0,0) scale(1.012)" },
+      ], timing);
       const finish = () => {
-        if (done) return;
-        done = true;
         imgRef.current?.setAttribute("data-ready", "1");
-        if (fadeTimerRef.current !== null) {
-          window.clearTimeout(fadeTimerRef.current);
-          fadeTimerRef.current = null;
-        }
         setPrevScene(null);
       };
       incoming.onfinish = finish;
-      fadeTimerRef.current = window.setTimeout(finish, duration + 60);
+      const timer = window.setTimeout(finish, timing.duration + 120);
       return () => {
-        done = true;
-        if (fadeTimerRef.current !== null) {
-          window.clearTimeout(fadeTimerRef.current);
-          fadeTimerRef.current = null;
-        }
+        clearTimeout(timer);
         incoming.onfinish = null;
         incoming.cancel();
-        outgoing?.cancel?.();
+        outgoing?.cancel();
       };
     }, [scene.image, prevScene, live, pane, cfg.motion]);
-    React.useEffect(() => () => {
-      pending.current = null;
-      if (fadeTimerRef.current !== null) {
-        window.clearTimeout(fadeTimerRef.current);
-        fadeTimerRef.current = null;
-      }
-    }, []);
 
-    // Keep the visible plate until the *requested* replacement has decoded.
-    // A rapid double-click cannot enqueue a second multi-megabyte decode.
-    const switchScene = async () => {
-      if (pending.current) return;
-      const target = nextScene;
-      const from = scene;
-      const img = new Image();
-      pending.current = img;
-      img.decoding = "async";
-      img.src = target.image;
-      try { await img.decode(); } catch {
-        if (pending.current === img) pending.current = null;
-        return;
-      }
-      if (pending.current !== img) return;
-      pending.current = null;
-      if (fadeTimerRef.current !== null) {
-        window.clearTimeout(fadeTimerRef.current);
-        fadeTimerRef.current = null;
-      }
-      setPrevScene({ id: from.id, image: from.image });
-      select(target.id);
-      try { localStorage.setItem("ef-landing-scene", target.id); } catch {}
+    useLayout(() => {
+      const art = scenery.current;
+      if (!live || !pane || !art) return;
+      pane.querySelector(".ef-scenery[data-departing]")?.remove();
+      return () => {
+        if (!pane.isConnected || !art.animate || !controller.getConfig().enabled ||
+            controller.getConfig().motion === "reduced" || document.body.hasAttribute("data-ef-surface-open")) return;
+        // Only the two decorative images survive the native hero unmount.
+        // The workspace picker, editor and focus always belong to DSH.
+        const layer = art.cloneNode(true);
+        layer.setAttribute("data-departing", "");
+        layer.querySelector(".ef-landscape-prev")?.remove();
+        for (const el of layer.querySelectorAll("[data-ef-node]")) el.removeAttribute("data-ef-node");
+        pane.append(layer);
+        const exit = layer.animate([{opacity: 1}, {opacity: 0}], {duration: 190, easing: "ease-out", fill: "both"});
+        exit.onfinish = exit.oncancel = () => layer.remove();
+      };
+    }, [pane, live]);
+
+    const switchScene = () => {
+      fail(null);
+      select(nextScene.id);
+      try { localStorage.setItem("ef-landing-scene", nextScene.id); } catch {}
     };
+    const meta = (item, old) => h("span", {
+      className: "ef-place-meta", key: item.image, "data-old": old ? "" : undefined, "aria-hidden": old || undefined,
+    }, h("span", { className: "ef-place-copy" },
+      h("span", { className: "ef-place-en" }, item.label.includes("/") ? item.label : "TALOS-II　/　" + item.label),
+      h("strong", null, item.title)),
+      h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (Math.max(0, scenes.indexOf(item)) + 1),
+        h("span", null, " / 0" + scenes.length)));
 
     if (!live) return null;
     return h(React.Fragment, null,
       pane && ReactDOM.createPortal(
         h("div", { className: "ef-scenery", ref: scenery, "data-scene": scene.id, "aria-hidden": true },
           prevScene && h("img", {
-            key: "prev-" + prevScene.image,
+            key: prevScene.image,
             ref: prevImgRef,
             className: "ef-landscape ef-landscape-prev ef-landscape-switching",
             "data-scene": prevScene.id,
@@ -166,6 +175,7 @@ export function makeLanding(React, ReactDOM, controller) {
             alt: "",
             src: scene.image,
             decoding: "async",
+            onError: () => fail(scene.image),
             onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1"),
           }),
           h("img", { className: "ef-title-art", "data-ef-node": "Main/PRTSBase/Top", alt: "", src: "/endfield-theme/assets/img/login_logo01.png" })
@@ -175,10 +185,7 @@ export function makeLanding(React, ReactDOM, controller) {
           onClick: switchScene, title: "切换场景 · " + nextScene.title,
           "aria-label": "当前场景 " + scene.title + "，切换到" + nextScene.title },
           h("img", { src: "/endfield-theme/assets/img/login_cross_deco.png", alt: "" }),
-          h("span", { className: "ef-place-copy" },
-            h("span", { className: "ef-place-en" }, scene.label.includes("/") ? scene.label : "TALOS-II　/　" + scene.label),
-            h("strong", null, scene.title)),
-          h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (index + 1), h("span", null, " / 0" + scenes.length))),
+          prevScene && meta(prevScene, true), meta(scene, false)),
         h("button", { type: "button", "data-ef-node": "Main/GameObject/Right", className: "ef-enter-watch",
           "data-ef-watch": "", onClick: () => controller.toggleWatchHub(true), title: "打开 Watch 菜单 · Alt + W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }),

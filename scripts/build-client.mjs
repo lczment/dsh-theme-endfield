@@ -10,6 +10,7 @@ const modules = [
   "src/anim-player.js",
   "src/audio-engine.js",
   "src/styles.js",
+  "src/shell-motion.js",
   "src/brand-slots.js",
   "src/ugui-renderer.js",
   "src/terrain-engine.js",

@@ -1,5 +1,5 @@
 // The grid is dense around the Watch dial and coarser outside the navigation
-// area. Keep only the immutable CPU mesh between openings, never a GL context.
+// area. The mesh is immutable. The map owns the short-lived GL surface.
 let watchTerrainMesh;
 function buildWatchTerrainMesh() {
   if (watchTerrainMesh) return watchTerrainMesh;

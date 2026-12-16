@@ -178,6 +178,14 @@ export function makeUguiRenderer(React) {
   const wrapMemo = typeof React.memo === "function" ? React.memo : (c) => c;
   const useViewportLayout = React.useLayoutEffect || React.useEffect;
 
+  function WatchLabel({ value }) {
+    const previous = React.useRef(value);
+    const old = previous.current;
+    useViewportLayout(() => { previous.current = value; }, [value]);
+    return h("span", { key:value, className:"ef-watch-label", "data-before":old === value ? undefined : old },
+      h("span", null, value));
+  }
+
   // A pure walk produces native elements directly. Hundreds of non-interactive
   // nodes no longer allocate state/effects or re-render on pointer movement.
   function UguiNode({ node, rootName, parentW, parentH, bindings, forceActiveSet, hideSet,
@@ -222,7 +230,11 @@ export function makeUguiRenderer(React) {
       }
     }
 
-    const imageEl = uguiImage(h, node.image, binding, layoutBox);
+    const sprite = uguiImage(h, node.image, binding, layoutBox);
+    const imageEl = binding?.alternateSprite
+      ? h("div", {className:"ef-watch-dual", "data-alternate":binding.alternateActive},
+          sprite, uguiImage(h, node.image, {...binding, spriteUrl:binding.alternateSprite}, layoutBox))
+      : sprite;
     const txt = node.text;
     const value = binding?.textOverride ?? (txt?.enabled !== false ? txt?.value : null);
     // Remove empty Unity world objects (including enormous particle-system
@@ -310,7 +322,7 @@ export function makeUguiRenderer(React) {
         alignItems: mapVAlign(txt?.vAlign),
         textAlign: txt?.hAlign === 4 ? "right" : txt?.hAlign === 2 ? "center" : "left",
       },
-    }, h("span", null, value)) : null;
+    }, binding?.animateLabel ? h(WatchLabel, {value}) : h("span", null, value)) : null;
     if (binding?.mirrorPlane) {
       // Unity Y=180° projects to a reflection. The exported Z rotation
       // contains 180°, so apply the missing local Y inversion after it.
@@ -332,22 +344,33 @@ export function makeUguiRenderer(React) {
       const el = vpRef.current;
       const stage = stageRef.current;
       if (!el || !stage) return undefined;
-      let lastScale = 0;
+      let lastScale = 0, resizeEffect = null;
       const update = (rect) => {
         const scale = Math.min(rect.width / designW, rect.height / designH);
         if (scale <= 0 || scale === lastScale) return;
+        // During a drag the browser already interpolates viewport dimensions.
+        // Only ease discontinuous jumps (maximize, restore, display changes).
+        const jump = lastScale && Math.abs(scale / lastScale - 1) > .12;
+        const previous = jump && stage.animate && document.body.dataset.efMotion !== "reduced"
+          ? getComputedStyle(stage).transform : null;
+        resizeEffect?.cancel();
+        resizeEffect = null;
         lastScale = scale;
         stage.style.transform = "translate(-50%, -50%) scale(" + scale.toFixed(6) + ")";
+        if (previous && previous !== "none") {
+          resizeEffect = stage.animate([{transform:previous}, {transform:stage.style.transform}],
+            {duration:175, easing:"cubic-bezier(.18,.78,.3,1)"});
+        }
       };
       const measure = () => update(el.getBoundingClientRect());
       measure();
       if (typeof ResizeObserver !== "undefined") {
         const ro = new ResizeObserver(([entry]) => { if (entry) update(entry.contentRect); });
         ro.observe(el);
-        return () => ro.disconnect();
+        return () => { ro.disconnect(); resizeEffect?.cancel(); };
       }
       window.addEventListener("resize", measure);
-      return () => window.removeEventListener("resize", measure);
+      return () => { window.removeEventListener("resize", measure); resizeEffect?.cancel(); };
     }, [designW, designH, stageRef]);
 
     if (!scene?.root) return null;
@@ -364,5 +387,5 @@ export function makeUguiRenderer(React) {
     );
   });
 
-  return { UguiSceneViewport, UguiNode };
+  return { UguiSceneViewport, UguiNode, WatchLabel };
 }

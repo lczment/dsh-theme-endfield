@@ -244,6 +244,56 @@ let watchSettingLabels = [
   "Token Saver",
 ];
 
+// The workspace has a single visual owner. A retiring dialog cannot release a
+// newer dialog, even when Desktop replaces the portal in the same frame.
+let watchWorkspaceOwner = null;
+function occupyWatchWorkspace(owner) {
+  if (!owner || !document.body) return;
+  watchWorkspaceOwner = owner;
+  document.body.removeAttribute("data-ef-handoff");
+  document.body.setAttribute("data-ef-surface-open", "1");
+}
+function releaseWatchWorkspace(owner) {
+  if (!owner || watchWorkspaceOwner !== owner) return;
+  watchWorkspaceOwner = null;
+  document.body?.removeAttribute("data-ef-handoff");
+  document.body?.removeAttribute("data-ef-surface-open");
+}
+
+// Keep the last composited opacity when changing destination mid-transition.
+// Sampling WAAPI progress avoids a style/layout flush on each key press.
+const watchFades = new WeakMap();
+function mixWatchLayer(el, to, duration, done, initial = 1) {
+  if (!el) return;
+  watchFades.get(el)?.();
+  const from = el.style.opacity === "" ? initial : Number(el.style.opacity);
+  if (!duration || !el.animate || Math.abs(to - from) < .002) {
+    el.style.opacity = String(to);
+    done?.();
+    return;
+  }
+  const ms = Math.max(85, Math.round(duration * Math.abs(to - from)));
+  const animation = el.animate([{ opacity: from }, { opacity: to }], {
+    duration: ms, easing: "cubic-bezier(.28,0,.2,1)", fill: "both",
+  });
+  let timer;
+  const retire = (finish) => {
+    if (watchFades.get(el) !== interrupt) return;
+    watchFades.delete(el);
+    clearTimeout(timer);
+    const p = finish ? 1 : (animation.effect?.getComputedTiming().progress ?? 0);
+    el.style.opacity = String(from + (to - from) * p);
+    animation.onfinish = null;
+    animation.cancel();
+    if (finish) done?.();
+  };
+  const interrupt = () => retire(false);
+  watchFades.set(el, interrupt);
+  animation.onfinish = () => retire(true);
+  timer = setTimeout(() => retire(true), ms + 160);
+  return interrupt;
+}
+
 export function makeRadialSettingsBridge(React, ReactDOM, controller) {
   const h = React.createElement;
   const useLayout = React.useLayoutEffect || React.useEffect;
@@ -256,7 +306,11 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
     const navList = nav?.querySelector(".AnXs9G_navList");
     const header = panelEl.querySelector(".AnXs9G_header");
     const options = panelEl.querySelector(".AnXs9G_options");
-    const [section, setSection] = React.useState(null);
+    const [section, setSection] = React.useState(() => {
+      const rows = readSectionsFromPanel(panelEl);
+      const row = rows.find(r => r.active) || rows[0];
+      return row ? { label: row.label, index: row.index, count: rows.length, btn: row.btn } : null;
+    });
     const previous = React.useRef(null);
     const reduced = cfg.motion === "reduced";
 
@@ -285,6 +339,8 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       });
       return () => {
         observer.disconnect();
+        navList.removeAttribute("data-ef-cursor");
+        for (const key of ["--ef-tab-xy", "--ef-tab-w", "--ef-tab-h"]) navList.style.removeProperty(key);
         for (const btn of navList.querySelectorAll("[data-ef-icon]")) {
           btn.removeAttribute("data-ef-icon");
           btn.style.removeProperty("--ef-gs-icon");
@@ -292,27 +348,121 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       };
     }, [panelEl, navList, header, options]);
 
-    // The host scroll viewport serves both of these non-overlapping clip targets.
-    // Switch its binding only after the previous animation has been retired.
+    // The cursor lives in the native scrollport. Offset coordinates stay valid as
+    // the list scrolls, so neither scrolling nor the transition needs a JS loop.
+    useLayout(() => {
+      if (!navList || !section?.btn) return;
+      const active = section.btn;
+      let selected = active;
+      const position = () => {
+        if (!selected.isConnected || !selected.offsetWidth) return;
+        const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = selected;
+        navList.style.setProperty("--ef-tab-xy", "translate3d(" + x + "px," + y + "px,0)");
+        navList.style.setProperty("--ef-tab-w", w + "px");
+        navList.style.setProperty("--ef-tab-h", h + "px");
+        navList.setAttribute("data-ef-cursor", "");
+      };
+      const mark = btn => {
+        if (selected !== btn) selected.removeAttribute("data-ef-mark");
+        selected = btn;
+        btn.setAttribute("data-ef-mark", "");
+        position();
+      };
+      // ResizeObserver reports the first layout before paint. Reading the
+      // newly unhidden grid from a layout effect forces a second full layout.
+      active.setAttribute("data-ef-mark", "");
+      let firstLayout = true;
+      const layout = () => {
+        // Read geometry before moving the cursor. Calling scrollIntoView on
+        // every mount after writing CSS can force another layout in this frame.
+        if (firstLayout && selected === active && active.isConnected) {
+          firstLayout = false;
+          const item = active.getBoundingClientRect();
+          const list = navList.getBoundingClientRect();
+          if (item.top < list.top || item.bottom > list.bottom || item.left < list.left || item.right > list.right) {
+            active.scrollIntoView?.({ behavior: reduced ? "instant" : "smooth", block: "nearest", inline: "nearest" });
+          }
+        }
+        position();
+      };
+      const resize = typeof ResizeObserver === "function" ? new ResizeObserver(layout) : null;
+      if (!resize) layout();
+      resize?.observe(navList);
+      resize?.observe(active);
+
+      // Leave native controls, input state and tab order intact. Only direct user
+      // navigation waits for the outgoing frame; Watch routes are already fading.
+      let pending = null;
+      let exits = [];
+      let handoff = null;
+      const clear = () => {
+        if (handoff !== null) clearTimeout(handoff);
+        handoff = pending = null;
+        for (const fx of exits) { fx.onfinish = null; fx.cancel(); }
+        exits = [];
+      };
+      const restore = () => { clear(); mark(active); };
+      const finish = () => {
+        const target = pending;
+        if (!target || target === active || !navList.contains(target) || !panelEl.isConnected ||
+            panelEl.hasAttribute("data-ef-watch-home") || options.inert) return restore();
+        // Keep the outgoing pose until the host has committed its selected row.
+        // Cancelling on click would expose the old section for one painted frame.
+        // A disabled or vetoed navigation must not leave the form invisible.
+        handoff = setTimeout(restore, 260);
+        target.click();
+      };
+      const choose = event => {
+        if (handoff !== null) return;
+        const btn = event.target.closest?.("button.AnXs9G_navCell");
+        if (!event.isTrusted || event.defaultPrevented || !btn || btn.disabled || !options.animate ||
+            options.inert || panelEl.hasAttribute("data-ef-mixing") || (!pending && btn === active)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        mark(btn);
+        pending = btn;
+        if (exits.length) {
+          // A quick reversal should continue from the current frame.
+          for (const fx of exits) fx.playbackRate = btn === active ? -1 : 1;
+          return;
+        }
+        const title = header.querySelector(".ef-gs-title-text");
+        const number = header.querySelector(".ef-gs-loadbar > span");
+        exits = [options, title, number].filter(Boolean).map(el => el.animate(
+          [{}, { opacity: 0, translate: "0 -5px" }],
+          { duration: 86, easing: "cubic-bezier(.45,0,.85,.6)", fill: "forwards" }));
+        exits[0].onfinish = finish;
+      };
+      if (!reduced) navList.addEventListener("click", choose, true);
+      return () => {
+        navList.removeEventListener("click", choose, true);
+        resize?.disconnect();
+        clear();
+        selected.removeAttribute("data-ef-mark");
+      };
+    }, [panelEl, navList, header, options, section?.btn, reduced]);
+
     useLayout(() => {
       if (!section || !nav || !header || !options) return;
       const entering = previous.current === null;
       const changed = previous.current !== section.btn;
       previous.current = section.btn;
-      if (changed) section.btn.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       if (reduced || !changed) return;
+      if (!entering && options.animate) {
+        const incoming = [options, header.querySelector(".ef-gs-title-text"),
+          header.querySelector(".ef-gs-loadbar > span")].filter(Boolean).map(el =>
+          el.animate([{ opacity: 0, translate: "0 7px" }, { opacity: 1, translate: "0 0" }],
+            { duration: 192, easing: "cubic-bezier(.18,.74,.26,1)" }));
+        return () => incoming.forEach(fx => fx.cancel());
+      }
       nav.setAttribute("data-ef-node", "Main/TabsPC");
-      // Keep the progress track and close button stationary between sections.
-      const topTarget = entering ? header : header.querySelector(".ef-gs-title-text");
-      topTarget?.setAttribute("data-ef-node", "Main/TopNode");
-      options.setAttribute("data-ef-node", entering ? "Main/ContentNode" : "Main/ContentNode/SettingListNode");
-      const stop = controller.anim.playClip(panelEl, entering ? "gamesetting_in" : "gamesetting_change", {
-        baseline: "end", speed: 1,
-      });
+      header.setAttribute("data-ef-node", "Main/TopNode");
+      options.setAttribute("data-ef-node", "Main/ContentNode");
+      const stop = controller.anim.playClip(panelEl, "gamesetting_in", { baseline: "end", speed: 1 });
       return () => {
         stop();
         nav.removeAttribute("data-ef-node");
-        topTarget?.removeAttribute("data-ef-node");
+        header.removeAttribute("data-ef-node");
         options.removeAttribute("data-ef-node");
       };
     }, [panelEl, nav, header, options, section?.btn, reduced]);
@@ -329,60 +479,94 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
           h("span", null, position),
           h("div", { className: "ef-gs-loadbar-track" },
             h("div", { className: "ef-gs-loadbar-fill", style: { transform: "scaleX(" + ((section.index + 1) / section.count) + ")" } })),
-          h("span", null, total))), header),
+          h("span", { key: total, className: "ef-gs-total" }, total))), header),
       ReactDOM.createPortal(h("div", { className: "ef-gs-sidebar-foot" },
         h("button", { type: "button", onClick: openWatch, title: zh ? "返回 Watch 菜单" : "Back to Watch" }, "WATCH")), nav));
   }
 
   const SettingsWatch = React.memo(makeWatchHubOverlay(React, controller));
 
-  function SettingsSurface({ panel, cfg, busy, onWatchHomeChange }) {
+  function SettingsSurface({ panel, cfg, busy, onWatchHomeChange, alreadyOpen }) {
     const initialSectionRef = React.useRef(undefined);
     if (initialSectionRef.current === undefined) {
       initialSectionRef.current = controller.consumePendingSection();
     }
-    const [home, setHome] = React.useState(() => initialSectionRef.current === null);
+    const [home, setHome] = React.useState(() => !alreadyOpen && initialSectionRef.current === null);
     const [rows, setRows] = React.useState(() => readSectionsFromPanel(panel));
-    // Keep the outgoing surface alive only for the compositor crossfade.
+    // Park the live map instead of mounting a second scene on the way back.
+    const [visited, setVisited] = React.useState(home);
+    React.useEffect(() => { if (home) warmSettingsArt(rows); }, [home, rows]);
     const [cross, setCross] = React.useState(null);
     const homeRef = React.useRef(home);
-    homeRef.current = home;
+    const leaving = React.useRef(false);
+    const bypass = React.useRef(false);
+    const overlay = panel.closest(".AnXs9G_overlay") || panel;
     const finishCross = React.useCallback(() => setCross(null), []);
+    const resume = React.useCallback(() => {
+      if (!leaving.current) return;
+      leaving.current = false;
+      overlay.removeAttribute("data-ef-leaving");
+      occupyWatchWorkspace(panel);
+      mixWatchLayer(overlay, 1, cfg.motion === "reduced" ? 0 : 250, () => overlay.style.removeProperty("opacity"));
+    }, [cfg.motion, overlay, panel]);
     const goHome = React.useCallback(() => {
-      if (home) return;
-      if (cfg.motion !== "reduced") panel.setAttribute("data-ef-from-settings", "1");
+      resume();
+      if (homeRef.current) return;
+      homeRef.current = true;
+      setVisited(true);
       setCross(cfg.motion === "reduced" ? null : "watch");
       setHome(true);
-    }, [home, cfg.motion, panel]);
-
-    const restoreSurface = React.useCallback(() => {
-      if (typeof document === "undefined") return;
-      if (cfg.motion === "reduced" || typeof requestAnimationFrame !== "function") {
-        document.body?.removeAttribute("data-ef-surface-open");
-      } else {
-        requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
-      }
-    }, [cfg.motion]);
+    }, [cfg.motion, resume]);
 
     const close = React.useCallback(() => {
-      restoreSurface();
-      panel.querySelector(".AnXs9G_close")?.click();
-    }, [panel, restoreSurface]);
+      if (!panel.isConnected) return;
+      bypass.current = true;
+      try { panel.querySelector(".AnXs9G_close")?.click(); }
+      finally { bypass.current = false; }
+    }, [panel]);
+
+    // The native close listener destroys its portal synchronously. Keep a
+    // single modal and hand the click back after its visual exit has ended.
+    useLayout(() => {
+      const nativeExit = (e) => {
+        if (bypass.current || homeRef.current || e.defaultPrevented) return;
+        const button = e.target?.closest?.(".AnXs9G_close, .AnXs9G_mask");
+        if (!button || !overlay.contains(button)) return;
+        if (controller.getConfig().motion === "reduced") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (leaving.current) return;
+        leaving.current = true;
+        overlay.setAttribute("data-ef-leaving", "");
+        releaseWatchWorkspace(panel);
+        mixWatchLayer(overlay, 0, 310, () => {
+          if (leaving.current && panel.isConnected) close();
+        });
+      };
+      overlay.addEventListener("click", nativeExit, true);
+      occupyWatchWorkspace(panel);
+      if (!alreadyOpen && !homeRef.current && controller.getConfig().motion !== "reduced") {
+        mixWatchLayer(overlay, 1, 300, () => overlay.style.removeProperty("opacity"), 0);
+      }
+      return () => {
+        overlay.removeEventListener("click", nativeExit, true);
+        watchFades.get(overlay)?.();
+        overlay.removeAttribute("data-ef-leaving");
+        overlay.style.removeProperty("opacity");
+        releaseWatchWorkspace(panel);
+      };
+    }, [panel, overlay, close]);
 
     const select = React.useCallback((label) => {
+      resume();
       const list = readSectionsFromPanel(panel);
       const target = (label && matchSettingSection(list, label)) || list.find((r) => r.active) || list[0];
       if (!target) return;
       if (!target.active) target.btn.click();
-      panel.removeAttribute("data-ef-from-settings");
       if (homeRef.current) setCross(cfg.motion === "reduced" ? null : "settings");
+      homeRef.current = false;
       setHome(false);
-    }, [panel, cfg.motion]);
-
-    React.useEffect(() => () => {
-      panel.removeAttribute("data-ef-from-settings");
-      restoreSurface();
-    }, [panel, restoreSurface]);
+    }, [panel, cfg.motion, resume]);
 
     useLayout(() => {
       panel.toggleAttribute("data-ef-mixing", !!cross);
@@ -414,9 +598,6 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
 
     useLayout(() => {
       panel.toggleAttribute("data-ef-watch-home", home);
-      if (!home && typeof document !== "undefined" && document.body) {
-        document.body.setAttribute("data-ef-surface-open", "1");
-      }
       onWatchHomeChange?.(home);
       const toggle = () => {
         if (home) panel.querySelector(".ef-wpc-overlay")?.dispatchEvent(new Event("ef-request-close"));
@@ -429,17 +610,37 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       };
       const escape = (e) => {
         if (home || e.key !== "Escape" || e.defaultPrevented || e.isComposing ||
-            !panel.contains(document.activeElement) ||
+            (document.activeElement !== document.body && !panel.contains(document.activeElement)) ||
             document.querySelector('[role="menu"],[role="listbox"],[role="dialog"]:not([data-shortcut-modal="settings"])')) return;
         e.preventDefault();
         e.stopPropagation();
         goHome();
       };
-      if (!home) panel.querySelector('.AnXs9G_navCell[aria-current="true"]')?.focus({preventScroll:true});
+      // Do not steal focus back if a user has already reached a form control.
+      const focusRow = () => {
+        const focused = document.activeElement;
+        if (!panel.isConnected || homeRef.current || leaving.current ||
+            (focused && panel.contains(focused) && focused !== panel && !focused.closest(".ef-wpc-overlay"))) return;
+        panel.querySelector('.AnXs9G_navCell[aria-current="true"]')?.focus({preventScroll:true});
+      };
+      // A focus() in the first rAF requires a synchronous layout of the
+      // just-unhidden settings tree. Wait for its first completed layout.
+      let focusObserver, focusFrame;
+      if (!home) {
+        if (typeof ResizeObserver === "function") {
+          focusObserver = new ResizeObserver(() => {
+            focusObserver.disconnect();
+            focusRow();
+          });
+          focusObserver.observe(panel);
+        } else focusFrame = requestAnimationFrame(focusRow);
+      }
       panel.addEventListener("ef-toggle-watch", toggle);
       panel.addEventListener("ef-open-section", openSection);
       window.addEventListener("keydown", escape, true);
       return () => {
+        focusObserver?.disconnect();
+        if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
         panel.removeAttribute("data-ef-watch-home");
         onWatchHomeChange?.(false);
         panel.removeEventListener("ef-toggle-watch", toggle);
@@ -448,9 +649,9 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       };
     }, [home, panel, goHome, select, onWatchHomeChange]);
     return h(React.Fragment, null,
-      (home || cross) && ReactDOM.createPortal(h(SettingsWatch, {
+      visited && ReactDOM.createPortal(h(SettingsWatch, {
         open: true, onClose: close, busy, sections: rows, onSection: select,
-        hostPanel: panel, cross, finishCross,
+        hostPanel: panel, visible: home, cross, finishCross,
       }), panel),
       (!home || cross) && h(GameSettingSidebar, { panelEl: panel, cfg, returnHome: goHome }));
   }
@@ -475,7 +676,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
         overlay?.removeAttribute("data-ef-radial-open");
         current = overlay = null;
       };
-      const attach = (el) => {
+      const attach = (el, alreadyOpen = false) => {
         if (el === current) return;
         detach();
         current = el;
@@ -483,7 +684,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
         current?.setAttribute("data-ef-radial-open", "1");
         current?.setAttribute("data-ef-watch-home", "");
         overlay?.setAttribute("data-ef-radial-open", "1");
-        setPanelState(el ? { el, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
+        setPanelState(el ? { el, alreadyOpen, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
       };
       // DSH appends the overlay or its populated DocumentPortal wrapper to body.
       // Keep this shallow so chat, Watch and slider updates stay off this path.
@@ -500,7 +701,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
       });
       observer.observe(document.body, { childList: true });
       const existing = document.querySelector(panelSelector);
-      if (existing) attach(existing);
+      if (existing) attach(existing, true);
       else setPanelState({ el: null, key: panelSeqRef.current });
       return () => {
         observer.disconnect();
@@ -509,7 +710,7 @@ export function makeRadialSettingsBridge(React, ReactDOM, controller) {
     }, [active]);
 
     if (!active || !panelState.el?.isConnected) return null;
-    return h(SettingsSurface, { key: panelState.key, panel: panelState.el, cfg, busy, onWatchHomeChange });
+    return h(SettingsSurface, { key: panelState.key, panel: panelState.el, alreadyOpen: panelState.alreadyOpen, cfg, busy, onWatchHomeChange });
   }
 
   RadialSettingsBridge.displayName = "EndfieldRadialSettingsBridge";
@@ -564,22 +765,66 @@ function warmWatchTextures() {
   window.requestIdleCallback(next);
 }
 
+// The first settings frame used to request every navigation mask, texture
+// and numeric font at once. Decode only local, reusable artwork, in small
+// batches outside the click handler. Never preload user images here.
+function warmSettingsArt(rows) {
+  if (typeof window === "undefined" || !window.requestIdleCallback ||
+      typeof Image !== "function" || navigator.connection?.saveData) return;
+  const paths = [
+    "/endfield-theme/assets/img/login_btn_setting.png",
+    "/endfield-theme/assets/img/setting_btn_active.png",
+    "/endfield-theme/assets/img/deco_settings_bg_contour.png",
+    "/endfield-theme/assets/watch_sprites/close_btn_bg.png",
+    "/endfield-theme/assets/img/setting_deco_line.png",
+    "/endfield-theme/assets/img/deco_settings_texture02.png",
+    "/endfield-theme/assets/img/setting_btn_hover.png",
+    "/endfield-theme/assets/img/avatar_prts.png",
+    "/endfield-theme/assets/img/avatar_operator.png",
+    ...rows.map((row, index) => resolveSettingIconUrl(row.label, index)),
+  ].filter(url => !warmedImages.has(url));
+  if (!paths.length) return;
+  const batch = () => {
+    if (document.hidden || !document.body?.hasAttribute("data-ef-enabled")) return;
+    for (const url of paths.splice(0, 4)) {
+      if (warmedImages.has(url)) continue;
+      const image = new Image();
+      image.decoding = "async";
+      image.fetchPriority = "low";
+      image.src = url;
+      warmedImages.set(url, image);
+      image.decode?.().catch(() => warmedImages.delete(url));
+    }
+    if (paths.length) window.requestIdleCallback(batch, {timeout: 350});
+  };
+  window.requestIdleCallback(batch, {timeout: 220});
+  document.fonts?.load?.('700 14px "EF-Novecento"', '01').catch(() => {});
+}
+
+// Chromium can return a cached error page on force-cache, including after reopening WATCH.
+let watchSceneLoadFailed = false;
 export function preloadWatchScene() {
   if (cachedWatchScene) return Promise.resolve(cachedWatchScene);
   if (watchScenePromise) return watchScenePromise;
   if (typeof fetch !== "function") return Promise.resolve(null);
-  watchScenePromise = fetch("/endfield-theme/assets/prefabs/watch-panel-pc.json", { cache: "force-cache" })
+  watchScenePromise = fetch("/endfield-theme/assets/prefabs/watch-panel-pc.json", {
+    cache: watchSceneLoadFailed ? "reload" : "default",
+  })
     .then((r) => (r.ok ? r.json() : null))
     .then((data) => {
       if (data && data.root) {
         cachedWatchScene = data;
         warmWatchTextures();
+        warmSettingsArt([]);
         preloadWatchPlanet();
       }
       return cachedWatchScene;
     })
     .catch(() => null)
-    .finally(() => { watchScenePromise = null; });
+    .finally(() => {
+      watchSceneLoadFailed = !cachedWatchScene;
+      watchScenePromise = null;
+    });
   return watchScenePromise;
 }
 
@@ -665,26 +910,80 @@ function makeWatchArc(scene) {
     pendingViewport = null;
   };
 
-  return { initialX, follow, cancel };
+  return { initialX, follow, cancel, sync(viewport) {
+    cancel();
+    pendingViewport = viewport;
+    rows = null;
+    flush();
+  } };
 }
 
 export function makeWatchHubOverlay(React, controller) {
   const h = React.createElement;
-  const { UguiSceneViewport } = makeUguiRenderer(React);
+  const { UguiSceneViewport, WatchLabel } = makeUguiRenderer(React);
   const useWatchLayout = React.useLayoutEffect || React.useEffect;
+
+  // Leave the last decoded image in place until the next one can paint.
+  // Replacing a custom file never exposes the solid plate or a broken icon.
+  function WatchPicture({ src, fallback, className, containerRef }) {
+    const local = React.useRef(null);
+    const holder = containerRef || local;
+    useWatchLayout(() => {
+      const host = holder.current;
+      if (!host) return;
+      let live = true;
+      const image = new Image();
+      image.alt = "";
+      image.referrerPolicy = "no-referrer";
+      image.decoding = "async";
+      const load = async (url) => {
+        if (host.lastElementChild?.getAttribute("src") === url) return;
+        image.src = url;
+        try { await image.decode(); }
+        catch {
+          if (live && url !== fallback) return load(fallback);
+          return;
+        }
+        if (!live) return;
+        const old = host.lastElementChild;
+        host.appendChild(image);
+        const release = () => old?.remove();
+        if (!host.animate || controller.getConfig().motion === "reduced" || host.closest("[data-ef-parked]")) {
+          release();
+        } else {
+          const fade = image.animate([{opacity:0}, {opacity:1}], {duration:old ? 220 : 120, easing:"ease-out"});
+          fade.onfinish = fade.oncancel = release;
+        }
+      };
+      load(src || fallback);
+      return () => { live = false; };
+    }, [src, fallback, holder]);
+    return h("div", { className, ref:holder, "aria-hidden":true });
+  }
+
+  function WatchToast({ message }) {
+    const last = React.useRef("");
+    useWatchLayout(() => { if (message) last.current = message; }, [message]);
+    return h("div", {
+      className:"ef-wpc-toast", role:"status", "aria-hidden":!message,
+    }, h(WatchLabel, { value:message || last.current }));
+  }
 
   function LiveClock() {
     const [clock, setClock] = React.useState(() => formatClock());
+    const clockRef = React.useRef(null);
     React.useEffect(() => {
-      const id = window.setInterval(() => setClock(formatClock()), 1000);
+      const id = window.setInterval(() => {
+        if (!clockRef.current?.closest("[data-ef-parked]")) setClock(formatClock());
+      }, 1000);
       return () => window.clearInterval(id);
     }, []);
-    return h("span", { className: "ef-ugui-banner-clock" }, clock);
+    return h("span", { ref: clockRef, className: "ef-ugui-banner-clock" }, clock);
   }
 
   const WatchMap = makeWatchMap(React, LiveClock);
 
-  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection, hostPanel, cross, finishCross }) {
+  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection, hostPanel, visible = true, cross, finishCross }) {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [mounted, setMounted] = React.useState(false);
     const [scene, setScene] = React.useState(() => cachedWatchScene);
@@ -693,18 +992,14 @@ export function makeWatchHubOverlay(React, controller) {
     const [convoTitle, setConvoTitle] = React.useState("PRTS 枢纽终端");
     const [opName, setOpName] = React.useState("管理员");
     const [opAvatar, setOpAvatar] = React.useState("");
-    const [avatarFailed, setAvatarFailed] = React.useState(false);
     const [recentSessions, setRecentSessions] = React.useState([]);
     const mapRef = React.useRef(null);
     const stageRef = React.useRef(null);
     const backdropRef = React.useRef(null);
     const bgImgRef = React.useRef(null);
     const backdropAnimsRef = React.useRef([]);
-    const openRafRef = React.useRef(null);
-    const openDelayTimerRef = React.useRef(null);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
-    const closeTimerRef = React.useRef(null);
     const mountedRef = React.useRef(false);
     mountedRef.current = mounted;
 
@@ -734,105 +1029,101 @@ export function makeWatchHubOverlay(React, controller) {
 
     React.useEffect(() => controller.subscribe(setCfg), []);
 
-    const cancelBackdropAnims = React.useCallback(() => {
-      for (const a of backdropAnimsRef.current) {
-        try { a.cancel(); } catch {}
-      }
+    const exitClipRef = React.useRef(null);
+    const exitSurface = React.useRef(null);
+    const enteredRef = React.useRef(false);
+    const navigationRef = React.useRef(false);
+    const stopPlayback = React.useCallback(() => {
+      exitClipRef.current?.();
+      exitClipRef.current = null;
+      stopAnimRef.current?.();
+      stopAnimRef.current = null;
+      for (const a of backdropAnimsRef.current) a.cancel();
       backdropAnimsRef.current.length = 0;
     }, []);
 
-    const stopPlayback = React.useCallback(() => {
-      if (openRafRef.current !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(openRafRef.current);
-        openRafRef.current = null;
-      }
-      if (openDelayTimerRef.current !== null) {
-        window.clearTimeout(openDelayTimerRef.current);
-        openDelayTimerRef.current = null;
-      }
-      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-      const stop = stopAnimRef.current;
-      stopAnimRef.current = null;
-      if (stop) stop();
-      cancelBackdropAnims();
-    }, [cancelBackdropAnims]);
+    const reverseClose = React.useCallback(() => {
+      const layer = dialogRef.current;
+      if (!closingRef.current || !layer || navigationRef.current) return;
+      closingRef.current = false;
+      occupyWatchWorkspace(hostPanel || layer);
+      layer.inert = false;
+      layer.focus({ preventScroll: true });
+      if (!exitClipRef.current?.reverse?.()) exitClipRef.current?.();
+      exitClipRef.current = null;
+      const surface = exitSurface.current || layer;
+      exitSurface.current = null;
+      mixWatchLayer(surface, 1, controller.getConfig().motion === "reduced" ? 0 : 310, () => {
+        if (surface !== layer) surface.style.removeProperty("opacity");
+        else layer.setAttribute("data-ef-opaque", "");
+      });
+    }, [hostPanel]);
 
     const requestClose = React.useCallback((afterFn) => {
-      if (closingRef.current || !mountedRef.current) return;
+      const layer = dialogRef.current;
+      if (closingRef.current || !mountedRef.current || !layer) return;
+      const owner = hostPanel || layer;
+      const navigate = typeof afterFn === "function";
+      const still = controller.getConfig().motion === "reduced";
       closingRef.current = true;
-      stopPlayback();
+      navigationRef.current = navigate;
+      layer.removeAttribute("data-ef-opaque");
       controller.audio.play("close");
+      layer.inert = true;
+      // Keep the old conversation hidden until the host has received the
+      // navigation command. Ordinary exits instead reveal it on the same tick.
+      if (!navigate) releaseWatchWorkspace(owner);
       const finishClose = () => {
         if (!closingRef.current) return;
         closingRef.current = false;
-        if (closeTimerRef.current !== null) {
-          window.clearTimeout(closeTimerRef.current);
-          closeTimerRef.current = null;
-        }
-        // Hide the overlay synchronously BEFORE unmounting or clearing state,
-        // and never cancel fill:"forwards" watch_out WAAPI effects while still painted!
-        if (dialogRef.current) {
-          dialogRef.current.style.opacity = "0";
-          dialogRef.current.style.visibility = "hidden";
-          dialogRef.current.style.pointerEvents = "none";
-        }
         mountedRef.current = false;
+        const handoff = navigate ? {} : null;
+        if (handoff) {
+          watchWorkspaceOwner = handoff;
+          document.body?.setAttribute("data-ef-handoff", "1");
+        }
+        stopPlayback();
         setMounted(false);
         closeRef.current();
-        // Trigger the unobstructed 680ms workspace return animation AFTER Watch finishes closing.
-        if (typeof document !== "undefined") {
-          if (controller.getConfig().motion === "reduced" || typeof requestAnimationFrame !== "function") {
-            document.body?.removeAttribute("data-ef-surface-open");
-          } else {
-            requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
-          }
-        }
         if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
         focusRef.current = null;
-        if (typeof afterFn === "function") afterFn();
+        if (handoff) {
+          // Backstop for a missing host action or a plugin disabled mid-hop.
+          setTimeout(() => releaseWatchWorkspace(handoff), 600);
+          afterFn();
+        }
       };
-      if (controller.getConfig().motion === "reduced" || !stageRef.current) {
-        finishClose();
-        return;
+      if (still || !layer.animate) { finishClose(); return; }
+      // Never reset the native entrance pose to frame zero on a fast Escape.
+      // The outer fade remains reversible even before the prefab has arrived.
+      if (enteredRef.current && stageRef.current) {
+        exitClipRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
+          baseline: "start", keepFinalStyle: true,
+        });
       }
-      const outMs = 320;
-      if (backdropRef.current?.animate) {
-        try {
-          backdropAnimsRef.current.push(
-            backdropRef.current.animate(
-              [{ opacity: 1 }, { opacity: 0 }],
-              { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-            ),
-          );
-        } catch {}
-      }
-      if (bgImgRef.current?.animate) {
-        try {
-          backdropAnimsRef.current.push(
-            bgImgRef.current.animate(
-              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.06) translateZ(0)" }],
-              { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-            ),
-          );
-        } catch {}
-      }
-      closeTimerRef.current = window.setTimeout(finishClose, 420);
-      stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
-        baseline: "start", speed: 1, keepFinalStyle: true, onComplete: finishClose,
-      });
-    }, [stopPlayback, hostPanel]);
+      // Escape can arrive before the return from a section has finished.
+      // Fade the whole composite then, or the settings grid underneath the
+      // still-translucent Watch would flash for one frame at teardown.
+      const composite = hostPanel?.hasAttribute("data-ef-mixing")
+        ? hostPanel.closest(".AnXs9G_overlay") : null;
+      exitSurface.current = composite || layer;
+      mixWatchLayer(exitSurface.current, 0, 340, finishClose);
+    }, [hostPanel, stopPlayback]);
 
-    // Keep the external toggle, the in-scene close buttons and rapid reopens
-    // on one state machine. Changing settings must not re-open the overlay.
+    // Keep external toggles, in-scene buttons and rapid reopen on one state
+    // machine. Changing a preference must not restart the scene.
     useWatchLayout(() => {
       if (!open || !cfg.enabled) {
         if (mountedRef.current) requestClose();
         return;
       }
-      stopPlayback();
-      closingRef.current = false;
-      if (!mountedRef.current && !onSection) focusRef.current = document.activeElement;
+      if (mountedRef.current) {
+        reverseClose();
+        return;
+      }
+      enteredRef.current = false;
+      navigationRef.current = false;
+      if (!onSection) focusRef.current = document.activeElement;
       setMounted(true);
       setPanels(readSidebarPanels());
       setRecentSessions(readWatchSessions(controller.getWatchServices()));
@@ -840,16 +1131,19 @@ export function makeWatchHubOverlay(React, controller) {
       const prof = readOperatorProfile();
       setOpName(prof.name);
       setOpAvatar(prof.avatarUrl);
-      setAvatarFailed(false);
       setPage(0);
       controller.audio.play("open");
+    }, [open, cfg.enabled, requestClose, reverseClose]);
+
+    useWatchLayout(() => {
+      if (!mounted || !visible) return;
       const onKey = (e) => {
-        if (dialogRef.current?.inert) return;
+        if (e.defaultPrevented || e.isComposing) return;
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           requestClose();
-        } else if (e.key === "Tab" && dialogRef.current) {
+        } else if (e.key === "Tab" && dialogRef.current && !dialogRef.current.inert) {
           const targets = dialogRef.current.querySelectorAll('button:not([disabled]), [role="button"][tabindex="0"]');
           if (!targets.length) { e.preventDefault(); return; }
           const first = targets[0], last = targets[targets.length - 1];
@@ -863,7 +1157,7 @@ export function makeWatchHubOverlay(React, controller) {
       };
       window.addEventListener("keydown", onKey, true);
       return () => window.removeEventListener("keydown", onKey, true);
-    }, [open, cfg.enabled, requestClose, stopPlayback]);
+    }, [mounted, visible, requestClose]);
 
     React.useEffect(() => {
       if (!open || !cfg.enabled || scene) return;
@@ -877,177 +1171,176 @@ export function makeWatchHubOverlay(React, controller) {
       return () => { cancelled = true; };
     }, [open, cfg.enabled, scene, retry]);
 
-    useWatchLayout(() => {
-      const dialog = dialogRef.current;
-      if (!mounted || !dialog) return;
-      dialog.focus({ preventScroll: true });
-      const close = () => requestClose();
-      dialog.addEventListener("ef-request-close", close);
-      return () => dialog.removeEventListener("ef-request-close", close);
-    }, [mounted, requestClose]);
+    const parked = !visible && !cross;
+    const parkedRef = React.useRef(parked);
+    parkedRef.current = parked;
 
-    // Stagger conversation slow-fade (200ms lead-in) before crisp 1.0x watch_in01
-    // so the previous screen visibly disappears before Watch expands.
-    useWatchLayout(() => {
-      if (!mounted || !open || !scene || !stageRef.current || closingRef.current) return;
-      const dialog = dialogRef.current;
-      if (dialog) {
-        dialog.style.visibility = "";
-        dialog.style.pointerEvents = "";
-      }
-      if (prefersStill) {
-        if (dialog) dialog.style.opacity = "1";
-        if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
-        return;
-      }
-      if (dialog) dialog.style.opacity = "0";
-      if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
-      const fromSettings = !!hostPanel?.hasAttribute("data-ef-from-settings");
-      if (fromSettings) hostPanel.removeAttribute("data-ef-from-settings");
-      let active = true;
-      const launch = () => {
-        openRafRef.current = null;
-        if (!active || closingRef.current || !stageRef.current) return;
-        if (dialog) dialog.style.opacity = "1";
-        cancelBackdropAnims();
-        if (!fromSettings && backdropRef.current?.animate) {
-          try {
-            backdropAnimsRef.current.push(
-              backdropRef.current.animate(
-                [{ opacity: 0 }, { opacity: 1 }],
-                { duration: 420, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
-              ),
-            );
-          } catch {}
-        }
-        if (!fromSettings && bgImgRef.current?.animate) {
-          try {
-            backdropAnimsRef.current.push(
-              bgImgRef.current.animate(
-                [{ opacity: 0.12, transform: "scale(1.06) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-                { duration: 520, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
-              ),
-            );
-          } catch {}
-        }
-        mapRef.current?.deploy();
-        stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
-          baseline: "end",
-          speed: 1.0,
-          onComplete: () => {
-            if (!active || closingRef.current || !stageRef.current) return;
-            stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_loop", {
-              loop: true, baseline: "start",
-            });
-          },
-        });
-      };
-      const scheduleLaunch = () => {
-        openDelayTimerRef.current = null;
-        if (!active || closingRef.current) return;
-        openRafRef.current = typeof requestAnimationFrame === "function" ? requestAnimationFrame(launch) : (launch(), null);
-      };
-      if (fromSettings) {
-        scheduleLaunch();
-      } else {
-        openDelayTimerRef.current = window.setTimeout(scheduleLaunch, 200);
-      }
-      return () => {
-        active = false;
-        if (!closingRef.current) stopPlayback();
-      };
-    }, [mounted, open, scene, prefersStill, hostPanel, stopPlayback, cancelBackdropAnims]);
-
-    useWatchLayout(() => () => {
-      closingRef.current = false;
-      stopPlayback();
-      if (!hostPanel && typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
-    }, [stopPlayback, hostPanel]);
-
-    const interrupted = React.useRef(null);
     useWatchLayout(() => {
       const layer = dialogRef.current;
-      if (!cross || !mounted || !layer || (!scene && !loadFailed)) return;
-      const incoming = cross === "watch";
-      layer.inert = !incoming;
-      if (prefersStill || !layer.animate) {
-        layer.style.opacity = incoming ? "1" : "0";
-        finishCross();
+      if (!mounted || !layer) return;
+      const owner = hostPanel || layer;
+      occupyWatchWorkspace(owner);
+      const close = () => closingRef.current ? reverseClose() : requestClose();
+      layer.addEventListener("ef-request-close", close);
+      return () => {
+        layer.removeEventListener("ef-request-close", close);
+        watchFades.get(layer)?.();
+        releaseWatchWorkspace(owner);
+        closingRef.current = false;
+        stopPlayback();
+      };
+    }, [mounted, hostPanel, requestClose, reverseClose, stopPlayback]);
+
+    // One alpha envelope for cold open, Watch <-> settings and interruption.
+    // The settings plate sits below it; fading both layers would produce a dip.
+    useWatchLayout(() => {
+      const layer = dialogRef.current;
+      if (!mounted || !layer || closingRef.current) return;
+      const cameFromSettings = layer.hasAttribute("data-ef-parked");
+      layer.inert = !visible;
+      if (visible) {
+        layer.removeAttribute("data-ef-parked");
+        layer.style.visibility = "";
+        if (cameFromSettings) {
+          mapRef.current?.suspend(false);
+          stopAnimRef.current?.resume?.();
+        }
+        layer.focus({ preventScroll: true });
+      }
+      const duration = prefersStill ? 0 : (visible ? 330 : 300);
+      mixWatchLayer(layer, visible ? 1 : 0, duration, () => {
+        layer.toggleAttribute("data-ef-opaque", visible);
+        if (!visible) {
+          layer.setAttribute("data-ef-parked", "");
+          layer.style.visibility = "hidden";
+          mapRef.current?.suspend(true);
+          stopAnimRef.current?.pause?.();
+        }
+        finishCross?.();
+      }, 0);
+    }, [mounted, visible, prefersStill, finishCross]);
+
+    useWatchLayout(() => {
+      if (!mounted || !scene || !stageRef.current || closingRef.current) return;
+      const stage = stageRef.current;
+      if (prefersStill) {
+        enteredRef.current = true;
         return;
       }
-      // Composite the outgoing frame once. Leave the workspace and the
-      // settings entrance clip running independently underneath it.
-      const paused = incoming ? [] : (stageRef.current?.getAnimations?.({subtree:true}) || [])
-        .filter(a => a.playState === "running" && a.effect?.getTiming().iterations === Infinity);
-      for (const anim of paused) anim.pause();
-      if (!incoming) mapRef.current?.suspend(true);
-      if (incoming) layer.focus({preventScroll:true});
-      const from = interrupted.current ?? (incoming ? 0 : 1);
-      interrupted.current = null;
-      const to = incoming ? 1 : 0;
-      const fade = layer.animate([{opacity:from}, {opacity:to}], {
-        duration: Math.max(90, Math.abs(to-from)*(incoming ? 260 : 220)),
-        easing: "cubic-bezier(.3,0,.22,1)", fill:"both",
-      });
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        layer.style.opacity = String(to);
-        finishCross();
+      let active = true;
+      const startLoop = () => {
+        if (!active || !stage.isConnected) return;
+        enteredRef.current = true;
+        stopAnimRef.current = controller.anim.playClip(stage, "watch_loop", {
+          loop: true, baseline: "start",
+        });
+        if (parkedRef.current) stopAnimRef.current?.pause?.();
       };
-      fade.onfinish = finish;
-      const fallback = setTimeout(finish, 390);
-      return () => {
-        clearTimeout(fallback);
-        if (!done) {
-          interrupted.current = Number(getComputedStyle(layer).opacity);
-          for (const anim of paused) if (anim.playState === "paused") anim.play();
-          if (!incoming) mapRef.current?.suspend(false);
+      if (enteredRef.current) startLoop();
+      else {
+        if (bgImgRef.current?.animate) {
+          backdropAnimsRef.current.push(bgImgRef.current.animate(
+            [{ transform: "scale(1.045)" }, { transform: "scale(1)" }],
+            { duration: 480, easing: "cubic-bezier(.16,.88,.24,1)" },
+          ));
         }
-        fade.onfinish = null;
-        fade.cancel();
-        layer.inert = false;
+        mapRef.current?.deploy();
+        const stop = controller.anim.playClip(stage, "watch_in01", { baseline: "end", onComplete: startLoop });
+        if (!enteredRef.current) stopAnimRef.current = stop;
+      }
+      if (parkedRef.current) mapRef.current?.suspend(true);
+      return () => {
+        active = false;
+        stopPlayback();
       };
-    }, [cross, finishCross, mounted, scene, loadFailed, prefersStill]);
+    }, [mounted, scene, prefersStill, stopPlayback]);
 
-    const prevViewRef = React.useRef(null);
+    const loadingRef = React.useRef(null);
+    const [showLoading, setShowLoading] = React.useState(!scene);
     useWatchLayout(() => {
-      const scroll = stageRef.current?.querySelector(".ef-ugui-scroll");
-      const viewKey = rightMode + ":" + page;
-      const changed = prevViewRef.current !== null && prevViewRef.current !== viewKey;
-      prevViewRef.current = viewKey;
-      if (!scroll) return;
-      scroll.scrollTop = 0;
-      if (!changed || prefersStill || !scroll.animate) return;
-      const effect = scroll.animate([{ opacity: .4, translate: "10px 0" }, { opacity: 1, translate: "0 0" }],
-        { duration: 165, easing: "cubic-bezier(.2,.75,.25,1)" });
-      return () => effect.cancel();
-    }, [rightMode, page, prefersStill]);
+      const loading = loadingRef.current;
+      if (!loading || !mounted) return;
+      loading.inert = !!scene;
+      return mixWatchLayer(loading, scene ? 0 : 1, prefersStill ? 0 : 180, () => {
+        if (scene) setShowLoading(false);
+      }, 0);
+    }, [mounted, scene, prefersStill]);
 
-    const selectRightMode = React.useCallback((nextMode) => {
-      setPage(0);
-      setRightMode(nextMode);
+    // Never rebind a visible tile to its new action mid-frame. Hide the
+    // old view, restore the destination's saved arc offscreen, then reveal.
+    const panelMotion = React.useRef({ positions:new Map(), effect:null, target:null });
+    const selectRightMode = React.useCallback((mode, nextPage = 0) => {
+      const flow = panelMotion.current;
+      const scroll = stageRef.current?.querySelector(".ef-ugui-scroll");
+      const from = rightMode + ":" + page;
+      const to = mode + ":" + nextPage;
+      if (flow.target === to || (!flow.target && from === to)) return;
+      if (scroll) flow.positions.set(from, scroll.scrollTop);
+      const commit = () => {
+        if (flow.target !== to) return;
+        flow.target = null;
+        setRightMode(mode);
+        setPage(nextPage);
+      };
+      flow.target = to;
+      const interrupted = flow.effect && scroll ? getComputedStyle(scroll) : null;
+      const start = {opacity:interrupted?.opacity || "1", translate:interrupted?.translate || "none"};
+      flow.effect?.cancel();
+      flow.effect = null;
+      if (!scroll?.animate || prefersStill) { commit(); return; }
+      if (from === to) {
+        flow.target = null;
+        flow.effect = scroll.animate([start, {opacity:1, translate:"none"}], {duration:125, easing:"ease-out"});
+        const resume = flow.effect;
+        resume.onfinish = () => { if (flow.effect === resume) flow.effect = null; };
+        return;
+      }
+      const out = scroll.animate([start, {opacity:0, translate:mode === "panels" ? "10px 0" : "-10px 0"}],
+        {duration:84, easing:"ease-in", fill:"forwards"});
+      flow.effect = out;
+      out.onfinish = () => { if (flow.effect === out) commit(); };
+    }, [rightMode, page, prefersStill]);
+    useWatchLayout(() => {
+      const flow = panelMotion.current;
+      const scroll = stageRef.current?.querySelector(".ef-ugui-scroll");
+      const key = rightMode + ":" + page;
+      const changed = flow.key && flow.key !== key;
+      flow.key = key;
+      flow.target = null;
+      flow.effect?.cancel();
+      flow.effect = null;
+      if (!scroll || !changed) return;
+      scroll.scrollTop = flow.positions.get(key) || 0;
+      arc?.sync(scroll);
+      if (prefersStill || !scroll.animate) return;
+      const incoming = scroll.animate([
+        { opacity:0, translate:rightMode === "panels" ? "-12px 0" : "12px 0" },
+        { opacity:1, translate:"none" },
+      ], { duration:165, easing:"cubic-bezier(.2,.75,.25,1)" });
+      flow.effect = incoming;
+      incoming.onfinish = () => { if (flow.effect === incoming) flow.effect = null; };
+    }, [rightMode, page, prefersStill, mounted, scene]);
+    useWatchLayout(() => () => {
+      const flow = panelMotion.current;
+      flow.effect?.cancel();
+      flow.effect = flow.target = null;
     }, []);
 
     const runAfterClose = React.useCallback((fn) => {
       if (typeof fn !== "function") return;
-      if (typeof requestAnimationFrame !== "function") {
-        window.setTimeout(fn, 16);
-        return;
-      }
+      const ticket = watchWorkspaceOwner;
+      const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : cb => setTimeout(cb, 16);
       let tries = 0;
-      const waitModalGone = () => {
-        const stillThere = typeof document !== "undefined" && !!document.querySelector(".AnXs9G_overlay");
-        if (stillThere && tries < 12) {
-          tries++;
-          requestAnimationFrame(waitModalGone);
-          return;
+      const handOver = () => {
+        if (hostPanel?.isConnected && ++tries < 12) { raf(handOver); return; }
+        try { fn(); }
+        finally {
+          // Let React commit the target session before its first visible frame.
+          raf(() => raf(() => releaseWatchWorkspace(ticket)));
         }
-        requestAnimationFrame(() => fn());
       };
-      requestAnimationFrame(waitModalGone);
-    }, []);
+      raf(handOver);
+    }, [hostPanel]);
 
     const navigateSession = React.useCallback((site) => {
       if (closingRef.current) return;
@@ -1173,19 +1466,23 @@ export function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/TopLeftBtnNode": { zIndex: 6 },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1": {
           label: cfg.sfxEnabled ? "关闭界面音效" : "打开界面音效",
+          className: "ef-watch-state",
           styleOverride: { opacity: cfg.sfxEnabled ? 1 : 0.65 },
           onClick: toggleSfx,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1/btn_1Node/btn/Shadow": {
-          spriteUrl: cfg.sfxEnabled ? "/endfield-theme/assets/img/audio_normal.png" : "/endfield-theme/assets/img/audio_mute.png",
+          spriteUrl: "/endfield-theme/assets/img/audio_normal.png",
+          alternateSprite: "/endfield-theme/assets/img/audio_mute.png", alternateActive: !cfg.sfxEnabled,
           preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1/btn_1Node/btn/Icon": {
-          spriteUrl: cfg.sfxEnabled ? "/endfield-theme/assets/img/audio_normal.png" : "/endfield-theme/assets/img/audio_mute.png",
+          spriteUrl: "/endfield-theme/assets/img/audio_normal.png",
+          alternateSprite: "/endfield-theme/assets/img/audio_mute.png", alternateActive: !cfg.sfxEnabled,
           preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn3": {
           label: "动态效果 · " + (cfg.motion === "extreme" ? "完整" : cfg.motion === "standard" ? "标准" : "精简"),
+          className: "ef-watch-state",
           styleOverride: { opacity: cfg.motion === "reduced" ? 0.45 : cfg.motion === "standard" ? 0.78 : 1 },
           onClick: cycleMotion,
         },
@@ -1233,7 +1530,7 @@ export function makeWatchHubOverlay(React, controller) {
           preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode/GachaBtnShadow/Btn/Text": {
-          textOverride: "配色·" + (PRESET_LABEL[cfg.preset] || "自动"),
+          animateLabel: true, textOverride: "配色·" + (PRESET_LABEL[cfg.preset] || "自动"),
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode": {
           label: "插件市场",
@@ -1296,12 +1593,10 @@ export function makeWatchHubOverlay(React, controller) {
               alt: "", className: "ef-ugui-op-bg",
             }),
             h("div", { className: "ef-ugui-op-avatar" },
-              h("img", {
-                src: (!avatarFailed && (cfg.customAvatar || opAvatar)) || "/endfield-theme/assets/img/avatar_operator.png",
-                alt: "",
+              h(WatchPicture, {
+                src: cfg.customAvatar || opAvatar,
+                fallback: "/endfield-theme/assets/img/avatar_operator.png",
                 className: "ef-ugui-op-portrait",
-                referrerPolicy: "no-referrer",
-                onError: () => setAvatarFailed(true),
               }),
             ),
             h("div", { className: "ef-ugui-op-meta" },
@@ -1309,7 +1604,7 @@ export function makeWatchHubOverlay(React, controller) {
               h("div", { className: "ef-ugui-op-row" },
                 h("span", { className: "ef-ugui-op-name" }, opName),
               ),
-              h("div", { className: "ef-ugui-op-status" }, busy ? "任务执行中" : "终端在线"),
+              h("div", { className: "ef-ugui-op-status" }, h(WatchLabel, {value:busy ? "任务执行中" : "终端在线"})),
             ),
           ),
         },
@@ -1343,7 +1638,7 @@ export function makeWatchHubOverlay(React, controller) {
                     }, "暂无近期会话"),
                   ])),
             ),
-            h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle },
+            h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle, "data-mode": rightMode, "data-paged": pageCount > 1 },
               ...["panels", "settings"].map((mode) => h("button", {
                 key: mode, type: "button", "aria-pressed": rightMode === mode,
                 className: rightMode === mode ? "ef-ugui-btab active" : "ef-ugui-btab",
@@ -1353,15 +1648,15 @@ export function makeWatchHubOverlay(React, controller) {
                   selectRightMode(mode);
                 },
               }, mode === "panels" ? "功能面板" : "设置分区")),
-              pageCount > 1 && h("button", {
-                type: "button", className: "ef-ugui-btab ef-ugui-next",
+              h("button", {
+                type: "button", className: "ef-ugui-btab ef-ugui-next", disabled: pageCount <= 1, "aria-hidden": pageCount <= 1,
                 "aria-label": "下一页",
                 onClick: (e) => {
                   e.stopPropagation();
                   controller.audio.play("click");
-                  setPage((currentPage + 1) % pageCount);
+                  selectRightMode(rightMode, (currentPage + 1) % pageCount);
                 },
-              }, (currentPage + 1) + " / " + pageCount),
+              }, h(WatchLabel, {value:(currentPage + 1) + " / " + pageCount})),
             ),
           ),
         },
@@ -1458,7 +1753,7 @@ export function makeWatchHubOverlay(React, controller) {
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
     }, [scene, sections, panels, recentSessions, navigateSession, convoTitle, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
-        cfg.customAvatar, opName, opAvatar, avatarFailed, busy, arc,
+        cfg.customAvatar, opName, opAvatar, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, toggleSfx, showToast, selectRightMode]);
 
     if (!mounted || !cfg.enabled) return null;
@@ -1470,23 +1765,28 @@ export function makeWatchHubOverlay(React, controller) {
       },
     },
       h("div", { className: "ef-wpc-backdrop-layer", ref: backdropRef, "aria-hidden": true },
-        h("img", {
-          ref: bgImgRef,
-          className: "ef-wpc-bg",
-          src: cfg.customWatchBg || "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
-          alt: "",
-          decoding: "async",
+        h(WatchPicture, {
+          containerRef: bgImgRef, className: "ef-wpc-bg",
+          src: cfg.customWatchBg, fallback: "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
         }),
         h("div", { className: "ef-wpc-vignette" }),
       ),
-      toast && h("div", { className: "ef-wpc-toast", role: "status" }, toast),
-      scene
-      ? h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef })
-      : h("div", { className: "ef-ugui-loading", role: "status" },
-          loadFailed ? "终端资源加载失败" : "正在连接终端…",
-          loadFailed && h("button", { type: "button", onClick: () => setRetry((v) => v + 1) }, "重试"),
-          h("button", { type: "button", onClick: () => requestClose() }, "关闭"),
-        ),
+      h(WatchToast, {message:toast}),
+      scene && h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef }),
+      showLoading && h("div", {
+        ref: loadingRef, className: "ef-ugui-loading", role: "status",
+        style: { position: "absolute", inset: 0, zIndex: 1 },
+      },
+        h("span", { style: { display: "grid" } },
+          ...["正在连接终端…", "终端资源加载失败"].map((message, i) => h("span", {
+            key: message, "aria-hidden": !!i !== loadFailed,
+            style: { gridArea: "1 / 1", opacity: !!i === loadFailed ? 1 : 0, transition: prefersStill ? "none" : "opacity 150ms" },
+          }, message))),
+        h("button", { type: "button", disabled: !loadFailed,
+          style: { opacity: loadFailed ? 1 : 0, transition: prefersStill ? "none" : "opacity 150ms" },
+          onClick: () => setRetry((v) => v + 1) }, "重试"),
+        h("button", { type: "button", onClick: () => requestClose() }, "关闭"),
+      ),
     );
   }
 

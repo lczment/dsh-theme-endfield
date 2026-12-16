@@ -535,11 +535,12 @@ export class EndfieldAnimPlayer {
     channels.get(clipName)?.stop();
     let cancelled = false, completed = false;
     let rafId = null, timerId = null;
+    let paused = false, pauseAt = 0, fallbackStart = 0, fallbackTick = null;
     const animations = [], fallback = [];
     const release = () => {
       if (timerId != null) clearTimeout(timerId);
       if (rafId != null) cancelAnimationFrame(rafId);
-      timerId = rafId = null;
+      timerId = rafId = fallbackTick = null;
       for (const anim of animations) {
         anim.onfinish = null;
         anim.cancel();
@@ -566,6 +567,35 @@ export class EndfieldAnimPlayer {
       // chained clip (e.g. watch_in01 -> watch_loop) attaches on the exact same tick!
       if (typeof opts.onComplete === "function") opts.onComplete();
       if (!opts.keepFinalStyle || (!animations.length && !fallback.length)) release();
+    };
+    // Keep the existing callable cancellation handle. Only infinite loops
+    // need parking. Finite clips can finish while their layer is hidden.
+    run.stop.pause = () => {
+      if (paused || cancelled || completed || !opts.loop) return;
+      paused = true;
+      pauseAt = performance.now();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = null;
+      for (const a of animations) a.pause?.();
+    };
+    run.stop.resume = () => {
+      if (!paused || cancelled || completed) return;
+      paused = false;
+      if (fallbackTick) {
+        fallbackStart += performance.now() - pauseAt;
+        rafId = requestAnimationFrame(fallbackTick);
+      }
+      for (const a of animations) a.play?.();
+    };
+    run.stop.reverse = () => {
+      if (cancelled || !opts.keepFinalStyle || fallback.length || !animations.length ||
+          animations.some(a => typeof a.reverse !== "function")) return false;
+      if (timerId !== null) clearTimeout(timerId);
+      animations[0].onfinish = run.stop;
+      try { for (const a of animations) a.reverse(); }
+      catch { run.stop(); return false; }
+      timerId = setTimeout(run.stop, Math.max(80, Number(animations[0].currentTime) || 0) + 160);
+      return true;
     };
     this.activeRuns.add(run);
     channels.set(clipName, run);
@@ -602,22 +632,24 @@ export class EndfieldAnimPlayer {
         fallback.push(b);
       }
 
+      if (paused) for (const a of animations) a.pause?.();
       if (fallback.length) {
         if (typeof requestAnimationFrame !== "function") {
           renderClipBindings(fallback, 1);
           if (!animations.length) return finish();
         } else {
-          const startTime = performance.now();
-          const tick = (now) => {
+          fallbackStart = performance.now();
+          if (paused) pauseAt = fallbackStart;
+          const tick = fallbackTick = (now) => {
             rafId = null;
-            if (cancelled || completed) return;
-            const phase = Math.max(0, now - startTime) / duration;
+            if (cancelled || completed || paused) return;
+            const phase = Math.max(0, now - fallbackStart) / duration;
             renderClipBindings(fallback, loop ? phase % 1 : Math.min(1, phase));
             if (loop || phase < 1) rafId = requestAnimationFrame(tick);
             else if (!animations.length) finish();
           };
           renderClipBindings(fallback, 0);
-          rafId = requestAnimationFrame(tick);
+          if (!paused) rafId = requestAnimationFrame(tick);
         }
       }
 

@@ -1,8 +1,10 @@
+import { bindConversationMotion, makePopupMotion } from "./shell-motion.js";
 import { makeRadialSettingsBridge, makeWatchHubOverlay } from "./radial-settings.js";
 
 // Track only changed branches. A streamed text node needs no selector queries,
 // and a detached subtree can be retired by testing the small set of live markers.
 function observeShellActivity(controller, setBusy, reduced) {
+  const popupFx = reduced ? null : makePopupMotion();
   const streams = new Set(document.querySelectorAll("[data-streaming]"));
   const approvals = new Set(document.querySelectorAll("[data-approval-key]"));
   let busy = streams.size > 0;
@@ -14,14 +16,17 @@ function observeShellActivity(controller, setBusy, reduced) {
   const visit = (node) => {
     if (node.hasAttribute("data-streaming")) streams.add(node);
     if (node.hasAttribute("data-approval-key")) approvals.add(node);
-    if (!node.matches(popup) || node.closest(".ef-hud-root,[data-shortcut-modal]")) return;
+    if (!node.matches(popup) || node.closest(".ef-hud-root,.ef-wpc-overlay,[data-ef-popup-tail]") ||
+        node.matches('[data-shortcut-modal="settings"]')) return;
+    popupFx?.show(node);
+    if (node.closest("[data-shortcut-modal]") && !node.matches('[role="menu"],[role="listbox"]')) return;
     controller.audio.play("open");
     if (!reduced && node.matches('[role="dialog"]') && !node.classList.contains("ef-wpc-overlay")) {
       controller.anim.playClip(node, "loginalertdialog_in", { baseline: "end" });
     }
   };
   const obs = new MutationObserver((changes) => {
-    let changed = false;
+    let changed = false, retired = false;
     for (const m of changes) {
       if (m.type === "attributes") {
         const items = m.attributeName === "data-streaming" ? streams : approvals;
@@ -30,16 +35,20 @@ function observeShellActivity(controller, setBusy, reduced) {
         changed = true;
         continue;
       }
-      if (m.removedNodes.length && (streams.size || approvals.size)) changed = true;
+      if (m.removedNodes.length) {
+        if (streams.size || approvals.size) changed = true;
+        if (popupFx?.size) retired = true;
+      }
       for (const node of m.addedNodes) {
         if (node.nodeType !== 1 || !node.isConnected ||
-            node.matches(".ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
+            node.matches("[data-ef-popup-tail],.ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
         if (node.matches(markers)) { visit(node); changed = true; }
         if (node.childElementCount && !node.closest(".ef-hud-root,[data-lexical-editor]")) {
           for (const child of node.querySelectorAll(markers)) { visit(child); changed = true; }
         }
       }
     }
+    if (retired) popupFx.retire();
     if (!changed) return;
     for (const list of [streams, approvals]) for (const node of list) if (!node.isConnected) list.delete(node);
     if (approvals.size && !waiting) controller.audio.play("alert");
@@ -60,7 +69,7 @@ function observeShellActivity(controller, setBusy, reduced) {
   });
   obs.observe(document.body, { childList: true, subtree: true, attributes: true,
     attributeFilter: ["data-streaming", "data-approval-key"] });
-  return () => { obs.disconnect(); clearTimeout(settleTimer); };
+  return () => { obs.disconnect(); popupFx?.dispose(); clearTimeout(settleTimer); };
 }
 
 function bindShellFeedback(controller, ripple, sound, reduced) {
@@ -74,6 +83,7 @@ function bindShellFeedback(controller, ripple, sound, reduced) {
   if (ripple && !reduced) listen("pointerdown", (event) => {
     const target = pick(event);
     if (event.button !== 0 || !target || event.clientY < 36 || target.closest(".ef-boot-overlay")) return;
+    if (bursts.size >= 5) return;
     const fx = document.createElement("img");
     fx.className = "ef-click-burst";
     fx.alt = "";
@@ -83,11 +93,6 @@ function bindShellFeedback(controller, ripple, sound, reduced) {
     const remove = () => { fx.remove(); bursts.delete(fx); };
     fx.addEventListener("animationend", remove, { once: true });
     fx.addEventListener("animationcancel", remove, { once: true });
-    if (bursts.size >= 4) {
-      const old = bursts.values().next().value;
-      old.remove();
-      bursts.delete(old);
-    }
     bursts.add(fx);
     document.body.appendChild(fx);
   });
@@ -135,14 +140,14 @@ export function makeHudOverlay(React, ReactDOM, controller) {
     return h("time", { className: "ef-hud-clock" }, time);
   }
 
-  function Boot({ done }) {
+  function Boot({ done, plate }) {
     const ref = React.useRef(null);
     const spinner = React.useRef(null);
     React.useEffect(() => {
       controller.audio.play("boot");
       const deco = controller.anim.playClip(ref.current, "commondecoline_in", { baseline: "end" });
       const spin = controller.anim.playClip(spinner.current, "loadingicon_loop", { loop: true, baseline: "start" });
-      const timer = window.setTimeout(done, 1460);
+      const timer = window.setTimeout(done, 1250);
       window.addEventListener("keydown", done, true);
       return () => {
         window.removeEventListener("keydown", done, true);
@@ -151,7 +156,7 @@ export function makeHudOverlay(React, ReactDOM, controller) {
         spin();
       };
     }, [done]);
-    return h("button", { className: "ef-boot-overlay", type: "button", onClick: done, "aria-label": "跳过开场" },
+    return h("button", { className: "ef-boot-overlay", ref: plate, type: "button", onClick: done, "aria-label": "跳过开场" },
       h("span", { className: "ef-boot-box", ref },
         h("img", { src: "/endfield-theme/assets/img/login_endfield_logo.png", alt: "终末地工业", className: "ef-boot-logo", "data-ef-node": "Ring1" }),
         h("img", { src: "/endfield-theme/assets/img/login_deco_line02.png", alt: "", className: "ef-boot-line", "data-ef-node": "LineLongAnim" }),
@@ -168,7 +173,35 @@ export function makeHudOverlay(React, ReactDOM, controller) {
     const [watchHomeOpen, setWatchHomeOpen] = React.useState(false);
     const reduced = cfg.motion === "reduced";
     const close = React.useCallback(() => setOpen(false), []);
-    const done = React.useCallback(() => { controller.markBootDone(); setBoot(false); }, []);
+    const plate = React.useRef(null);
+    const exit = React.useRef(null);
+    const done = React.useCallback(() => {
+      controller.markBootDone();
+      const el = plate.current;
+      if (!el?.animate || controller.getConfig().motion === "reduced" || !controller.getConfig().enabled) {
+        exit.current?.cancel();
+        exit.current = null;
+        setBoot(false);
+        return;
+      }
+      if (exit.current) return;
+      el.style.pointerEvents = "none";
+      const fade = exit.current = el.animate([{ opacity: getComputedStyle(el).opacity }, {opacity: 0}],
+        { duration: 160, easing: "ease-out", fill: "forwards" });
+      fade.onfinish = fade.oncancel = () => {
+        if (exit.current !== fade) return;
+        exit.current = null;
+        setBoot(false);
+      };
+    }, []);
+    React.useEffect(() => () => {
+      const previous = exit.current;
+      exit.current = null;
+      previous?.cancel();
+    }, []);
+    React.useEffect(() => {
+      if (cfg.enabled && !reduced) return bindConversationMotion();
+    }, [cfg.enabled, reduced]);
 
     React.useEffect(() => controller.subscribe(setCfg), []);
     React.useEffect(() => controller.onReplayBoot(() => {
@@ -220,7 +253,7 @@ export function makeHudOverlay(React, ReactDOM, controller) {
           onClick: () => controller.toggleWatchHub(), title: "终末地菜单  Alt + W", "aria-keyshortcuts": "Alt+W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }), "WATCH"),
         h("span", { className: "ef-hud-dot", "data-busy": busy ? "1" : "0", title: busy ? "生成中" : "就绪" }), h(Clock)),
-      boot && !reduced && (ReactDOM?.createPortal ? ReactDOM.createPortal(h(Boot, { done }), document.body) : h(Boot, { done })),
+      boot && !reduced && (ReactDOM?.createPortal ? ReactDOM.createPortal(h(Boot, { done, plate }), document.body) : h(Boot, { done, plate })),
       ReactDOM?.createPortal
         ? ReactDOM.createPortal(h(WatchHubOverlay, { open, onClose: close, busy }), document.body)
         : h(WatchHubOverlay, { open, onClose: close, busy }),

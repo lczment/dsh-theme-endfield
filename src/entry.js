@@ -1,5 +1,6 @@
 // Client half entry for @lczment/dsh-theme-endfield
 
+import { makeAppearanceTransition } from "./shell-motion.js";
 import { buildTokensForPreset } from "./tokens.js";
 import { EndfieldAnimPlayer } from "./anim-player.js";
 import { EndfieldAudioEngine } from "./audio-engine.js";
@@ -8,7 +9,7 @@ import { makeBrandMark, makeBrandName } from "./brand-slots.js";
 import { matchSettingSection, preloadWatchScene, readSectionsFromPanel } from "./radial-settings.js";
 import { makeLanding } from "./landing.js";
 import { buildSettingsPolish } from "./settings-polish.js";
-import { releaseWatchTerrain } from "./watch-map.js";
+import { prepareWatchTerrain, releaseWatchTerrain } from "./watch-map.js";
 import { buildWatchPolish } from "./watch-polish.js";
 import { makeHudOverlay } from "./hud-overlay.js";
 import { LOCALES, makeQuickToggle, makeSettingsPanel } from "./settings-panel.js";
@@ -63,6 +64,7 @@ export function createPlugin(React, ReactDOM) {
       const listeners = new Set();
       const replayListeners = new Set();
       const watchHubListeners = new Set();
+      const appearance = makeAppearanceTransition(ReactDOM);
       const anim = new EndfieldAnimPlayer();
       const audio = new EndfieldAudioEngine();
       let disposeTokens = null;
@@ -124,8 +126,7 @@ export function createPlugin(React, ReactDOM) {
         if (pendingSave || saving) pendingSave = cfg;
         revision++;
         saveLocalFallback(cfg);
-        syncDomAndTheme(prev);
-        notify();
+        presentConfig(prev);
       };
       const flushConfig = async () => {
         clearTimeout(saveTimer);
@@ -156,7 +157,7 @@ export function createPlugin(React, ReactDOM) {
         }
       };
 
-      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open"];
+      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
       function setFlag(body, name, value) {
         const attr = "data-ef-" + name;
         if (body.getAttribute(attr) !== value) body.setAttribute(attr, value);
@@ -176,6 +177,7 @@ export function createPlugin(React, ReactDOM) {
         if (cfg.enabled && !prev?.enabled) {
           if (motion !== "reduced") anim.ensureLoaded();
           preloadWatchScene();
+          if (motion !== "reduced") prepareWatchTerrain();
         }
         if (cfg.enabled && cfg.sfxEnabled && (!prev?.enabled || !prev.sfxEnabled)) audio.preloadCore();
         if (!cfg.enabled && prev?.enabled) { anim.disposeAll(); releaseWatchTerrain(); }
@@ -207,6 +209,26 @@ export function createPlugin(React, ReactDOM) {
         disposeTokens?.();
         disposeTokens = cfg.enabled ? ctx.theme.overrideTokens("dsh-theme-endfield", buildTokensForPreset(cfg.preset)) : null;
       };
+
+      const visualKeys = ["enabled", "preset", "chamfer", "fonts", "heroStage", "hudChrome",
+        "radialSettings", "customAssistantAvatar", "assistantName"];
+      let presented = cfg;
+      function presentConfig(prev) {
+        const commit = () => {
+          if (disposed) return;
+          const last = presented;
+          presented = cfg;
+          syncDomAndTheme(last);
+          notify();
+        };
+        const still = effectiveConfig().motion === "reduced";
+        if (appearance.queued() || visualKeys.some(k => prev[k] !== cfg[k])) {
+          appearance.swap(commit, !still);
+        } else {
+          if (still) appearance.release();
+          commit();
+        }
+      }
 
       // A settings panel can mount well after a cold click. Observe that portal
       // only until its own navigation is ready instead of guessing a delay.
@@ -330,8 +352,7 @@ export function createPlugin(React, ReactDOM) {
           const prev = cfg;
           cfg = { ...cfg, ...patch };
           revision++;
-          syncDomAndTheme(prev);
-          notify();
+          presentConfig(prev);
           pendingSave = cfg;
           clearTimeout(saveTimer);
           saveTimer = setTimeout(flushConfig, 160);
@@ -414,18 +435,25 @@ export function createPlugin(React, ReactDOM) {
         disposed = false;
         syncDomAndTheme();
         const refreshMotion = () => {
-          syncDomAndTheme(cfg);
+          appearance.release();
+          syncDomAndTheme(presented);
+          presented = cfg;
           notify();
         };
         media?.addEventListener?.("change", refreshMotion);
         if (typeof window !== "undefined") window.addEventListener?.("pagehide", flushConfig);
         const off = ctx.on("theme/change", () => {
           if (cfg.enabled && cfg.preset === "follow" && typeof document !== "undefined" && document.body) {
-            setFlag(document.body, "scheme", resolvedScheme());
+            if (!appearance.queued() && document.body.getAttribute("data-ef-scheme") !== resolvedScheme()) {
+              appearance.swap(() => {
+                if (!disposed && cfg.enabled && cfg.preset === "follow") setFlag(document.body, "scheme", resolvedScheme());
+              }, effectiveConfig().motion !== "reduced");
+            }
           }
         });
         return () => {
           disposed = true;
+          appearance.release();
           cancelSection();
           media?.removeEventListener?.("change", refreshMotion);
           if (typeof window !== "undefined") window.removeEventListener?.("pagehide", flushConfig);
@@ -452,6 +480,7 @@ export function createPlugin(React, ReactDOM) {
             const prev = cfg;
             cfg = next;
             saveLocalFallback(cfg);
+            presented = cfg;
             syncDomAndTheme(prev);
             notify();
           })

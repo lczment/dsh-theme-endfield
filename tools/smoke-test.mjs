@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { apply as applyHost, DEFAULT_CONFIG, resolveSafeAssetPath, resolveSafeMediaPath } from "../index.js";
 import {
   EndfieldAnimPlayer,
@@ -11,6 +12,7 @@ import {
 } from "../src/anim-player.js";
 import { readWatchSessions, openWatchSession } from "../src/watch-map.js";
 import { projectWatchTerrain, projectWatchGlobe, watchOrbitView, WATCH_ORBIT_END } from "../src/terrain-engine.js";
+import { preloadWatchScene } from "../src/radial-settings.js";
 import { computeUnityRect } from "../src/ugui-renderer.js";
 
 const __dirname = resolve(fileURLToPath(import.meta.url), "..");
@@ -29,7 +31,7 @@ function matchDshWebRoute(exactMap, prefixMap, pathname) {
 }
 
 async function testHostAndAssets(assetUrls) {
-  const tempHome = mkdtempSync(join("D:\\antigravity workspace\\.endfield-tools\\tmp", "ef-host-"));
+  const tempHome = mkdtempSync(join(tmpdir(), "ef-host-"));
   const prevHome = process.env.DSH_HOME;
   process.env.DSH_HOME = tempHome;
 
@@ -270,7 +272,8 @@ async function testHostAndAssets(assetUrls) {
 
     console.log(`Host & Asset Integrity test PASSED (${assetUrls.length} referenced assets verified 200 OK)`);
   } finally {
-    process.env.DSH_HOME = prevHome;
+    if (prevHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevHome;
     rmSync(tempHome, { recursive: true, force: true });
   }
 }
@@ -588,15 +591,13 @@ function testUguiRectMath() {
 }
 
 async function testRealCordisActivation() {
-  const cordisPath = "D:/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai/cordis/lib/index.js";
-  let cordis;
-  try {
-    const { createRequire } = await import("node:module");
-    cordis = createRequire(import.meta.url)(cordisPath);
-  } catch {
-    console.log("Real Cordis activation test SKIPPED (DSH install not found)");
+  const cordisPath = process.env.DSH_CORDIS_PATH ||
+    "D:/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai/cordis/lib/index.js";
+  if (!process.env.DSH_CORDIS_PATH && !statSync(cordisPath, {throwIfNoEntry:false})) {
+    console.log("Real Cordis activation test SKIPPED (set DSH_CORDIS_PATH to the Cordis entry file)");
     return;
   }
+  const cordis = await import(pathToFileURL(resolve(cordisPath)).href);
   const { Context, Service } = cordis;
   const clientCode = readFileSync(join(root, "client.js"), "utf8");
   let loaded = null;
@@ -678,6 +679,32 @@ function checkWatchMap() {
   console.log("Watch session navigation, archive exclusion and projection PASSED");
 }
 
+// Use the packaged scene after a cacheable failure. A failed prefetch must
+// neither poison the next open nor cause duplicate requests on rapid clicks.
+async function checkWatchSceneRecovery() {
+  const original = globalThis.fetch;
+  const requests = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, "/endfield-theme/assets/prefabs/watch-panel-pc.json");
+      requests.push(options.cache);
+      if (requests.length === 1) return new Response("", {status: 503});
+      return new Response(readFileSync(join(root, "assets/prefabs/watch-panel-pc.json")));
+    };
+    const pending = preloadWatchScene();
+    assert.equal(preloadWatchScene(), pending);
+    assert.equal(await pending, null);
+    const scene = await preloadWatchScene();
+    assert.ok(scene?.root);
+    assert.equal(await preloadWatchScene(), scene);
+    assert.deepEqual(requests, ["default", "reload"]);
+    console.log("Watch scene prefetch, resource retry and reuse PASSED");
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+await checkWatchSceneRecovery();
 checkWatchMap();
 const assetUrls = testClient();
 testUguiRectMath();

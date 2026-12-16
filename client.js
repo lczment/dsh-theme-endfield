@@ -660,11 +660,12 @@ class EndfieldAnimPlayer {
     channels.get(clipName)?.stop();
     let cancelled = false, completed = false;
     let rafId = null, timerId = null;
+    let paused = false, pauseAt = 0, fallbackStart = 0, fallbackTick = null;
     const animations = [], fallback = [];
     const release = () => {
       if (timerId != null) clearTimeout(timerId);
       if (rafId != null) cancelAnimationFrame(rafId);
-      timerId = rafId = null;
+      timerId = rafId = fallbackTick = null;
       for (const anim of animations) {
         anim.onfinish = null;
         anim.cancel();
@@ -691,6 +692,35 @@ class EndfieldAnimPlayer {
       // chained clip (e.g. watch_in01 -> watch_loop) attaches on the exact same tick!
       if (typeof opts.onComplete === "function") opts.onComplete();
       if (!opts.keepFinalStyle || (!animations.length && !fallback.length)) release();
+    };
+    // Keep the existing callable cancellation handle. Only infinite loops
+    // need parking. Finite clips can finish while their layer is hidden.
+    run.stop.pause = () => {
+      if (paused || cancelled || completed || !opts.loop) return;
+      paused = true;
+      pauseAt = performance.now();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = null;
+      for (const a of animations) a.pause?.();
+    };
+    run.stop.resume = () => {
+      if (!paused || cancelled || completed) return;
+      paused = false;
+      if (fallbackTick) {
+        fallbackStart += performance.now() - pauseAt;
+        rafId = requestAnimationFrame(fallbackTick);
+      }
+      for (const a of animations) a.play?.();
+    };
+    run.stop.reverse = () => {
+      if (cancelled || !opts.keepFinalStyle || fallback.length || !animations.length ||
+          animations.some(a => typeof a.reverse !== "function")) return false;
+      if (timerId !== null) clearTimeout(timerId);
+      animations[0].onfinish = run.stop;
+      try { for (const a of animations) a.reverse(); }
+      catch { run.stop(); return false; }
+      timerId = setTimeout(run.stop, Math.max(80, Number(animations[0].currentTime) || 0) + 160);
+      return true;
     };
     this.activeRuns.add(run);
     channels.set(clipName, run);
@@ -727,22 +757,24 @@ class EndfieldAnimPlayer {
         fallback.push(b);
       }
 
+      if (paused) for (const a of animations) a.pause?.();
       if (fallback.length) {
         if (typeof requestAnimationFrame !== "function") {
           renderClipBindings(fallback, 1);
           if (!animations.length) return finish();
         } else {
-          const startTime = performance.now();
-          const tick = (now) => {
+          fallbackStart = performance.now();
+          if (paused) pauseAt = fallbackStart;
+          const tick = fallbackTick = (now) => {
             rafId = null;
-            if (cancelled || completed) return;
-            const phase = Math.max(0, now - startTime) / duration;
+            if (cancelled || completed || paused) return;
+            const phase = Math.max(0, now - fallbackStart) / duration;
             renderClipBindings(fallback, loop ? phase % 1 : Math.min(1, phase));
             if (loop || phase < 1) rafId = requestAnimationFrame(tick);
             else if (!animations.length) finish();
           };
           renderClipBindings(fallback, 0);
-          rafId = requestAnimationFrame(tick);
+          if (!paused) rafId = requestAnimationFrame(tick);
         }
       }
 
@@ -1042,8 +1074,8 @@ function buildStylesheet() {
 }
 
 @keyframes ef-prts-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%, 100% { scale: .7; }
+  50% { scale: 1.25; }
 }
 @keyframes ef-click-burst {
   0% { opacity: 0.85; transform: translate(-50%, -50%) scale(0.32) rotate(0deg); }
@@ -1183,7 +1215,17 @@ body[data-ef-scheme=light] .ef-sound-key img { filter: brightness(0); }
 .ef-hud-clock { min-width: 38px; letter-spacing: .04em; font: 500 11px 'EF-Orbitron',monospace; }
 .ef-hud-dot { width: 4px; height: 4px; background: var(--ef-text-dim); margin: 0 4px 0 9px; }
 .ef-hud-dot[data-busy="1"] { background: var(--ef-ok); }
-body:not([data-ef-motion=reduced]) .ef-hud-dot[data-busy="1"] { animation: ef-prts-pulse 1s ease-in-out infinite; }
+body:not([data-ef-motion=reduced]) .ef-hud-dot {
+  position: relative; transition: background-color 160ms ease;
+}
+body:not([data-ef-motion=reduced]) .ef-hud-dot::after {
+  content: ""; position: absolute; inset: -2px;
+  background: var(--ef-ok); opacity: 0; transition: opacity 180ms ease;
+  pointer-events: none;
+}
+body:not([data-ef-motion=reduced]) .ef-hud-dot[data-busy="1"]::after {
+  opacity: .45; animation: ef-prts-pulse 1.1s ease-in-out infinite;
+}
 html:not([data-windows-titlebar]) .ef-hud-titlebar-cluster { right: 16px; }
 @media(max-width: 850px) { .ef-hud-clock,.ef-hud-dot { display: none; } }
 @media(max-width: 730px) { .ef-hud-titlebar-cluster :is(.ef-preset-key,.ef-sound-key) { display: none; } }
@@ -1199,7 +1241,7 @@ html:not([data-windows-titlebar]) .ef-hud-titlebar-cluster { right: 16px; }
   border: 0; padding: 0;
   display: grid; place-items: center;
   color: #fff; cursor: pointer;
-  animation: ef-release 180ms 1250ms linear both;
+  animation: ef-boot-enter 140ms ease-out both;
 }
 .ef-boot-box {
   width: min(36vw, 42vh, 340px);
@@ -1213,7 +1255,7 @@ html:not([data-windows-titlebar]) .ef-hud-titlebar-cluster { right: 16px; }
   align-items: center; gap: 10px; font: 700 14px 'EF-Bender',sans-serif; letter-spacing: .14em;
 }
 .ef-boot-state img { width: 27px; height: 27px; }
-@keyframes ef-release { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ef-boot-enter { from { opacity: 0; } to { opacity: 1; } }
 .ef-click-burst {
   position: fixed; width: 35px; height: 35px; object-fit: contain;
   pointer-events: none; z-index: 125;
@@ -1289,7 +1331,7 @@ body[data-ef-scheme=light] .ef-scenery {
   object-fit: cover; object-position: 50% 53%;
   opacity: 0;
   z-index: 0;
-  will-change: opacity, transform;
+
 }
 .ef-landscape-prev { opacity: 1; z-index: 0; }
 .ef-landscape[data-ready] { opacity: 1; }
@@ -1342,7 +1384,23 @@ body[data-ef-hero="1"] .WOwLGG_fishHitbox { width: 100%; display: flex; }
 .ef-enter-watch img { width: 19px; height: 19px; filter: brightness(0); object-fit: contain; }
 .ef-enter-watch kbd { font: 700 11px 'EF-Bender',sans-serif; border-left: 1px solid #14141455; padding-left: 10px; }
 .ef-hero-emblem .ef-enter-watch:is(:hover,:focus-visible) { background: #fff; color: #141414; }
-.ef-place:is(:hover,:focus-visible) strong { text-decoration: underline; text-decoration-color: var(--ef-yellow); text-underline-offset: .14em; }
+.ef-place-copy strong { position: relative; align-self: flex-start; }
+.ef-place-copy strong::after {
+  content: ""; position: absolute; inset: auto 0 -3px; height: 2px;
+  background: var(--ef-yellow); transform-origin: left; transform: scaleX(0);
+}
+.ef-place:is(:hover,:focus-visible) strong::after { transform: scaleX(1); }
+body:not([data-ef-motion=reduced]) .ef-place-copy strong::after { transition: transform 170ms var(--ef-ease-out); }
+.ef-place { position: relative; }
+@keyframes ef-place-out { to { opacity: 0; transform: translateY(-5px); } }
+@keyframes ef-place-in { from { opacity: 0; transform: translateY(6px); } }
+body:not([data-ef-motion=reduced]) .ef-place-meta[data-old] { animation: ef-place-out 120ms ease-in both; }
+body:not([data-ef-motion=reduced]) .ef-place-meta[data-old] + .ef-place-meta { animation: ef-place-in 195ms 90ms var(--ef-ease-out) both; }
+.ef-place-meta { display: inline-flex; gap: 12px; align-items: center; min-width: 0; }
+.ef-place-meta[data-old] { position: absolute; left: 36px; pointer-events: none; }
+@media (max-width: 650px) { .ef-place-meta[data-old] { left: 0; } }
+.ef-scenery[data-departing] { z-index: 1; pointer-events: none; }
+
 body[data-ef-hero="1"] .an3WzG_heroWorkspaceRow { padding-inline: 16px; margin: 0; }
 body[data-ef-hero="1"] .an3WzG_heroWorkspaceRow :is(.WOwLGG_workspace,.WOwLGG_workspaceLabel) { color: var(--ef-text); }
 @media (max-height: 650px) {
@@ -1374,7 +1432,7 @@ body[data-ef-enabled="1"] .wtg9ga_root:not(.wtg9ga_collapsed) .wtg9ga_newSession
 body[data-ef-enabled="1"] :is(.wtg9ga_panelRow,.wnFoaW_sessionRow,.wnFoaW_projectRow) { border-radius: 2px; }
 body[data-ef-enabled="1"] :is(.wtg9ga_panelActive,.wnFoaW_sessionRow.wnFoaW_selected) {
   background: var(--dsw-alias-interactive-bg-active) !important; box-shadow: inset 3px 0 var(--ef-yellow);
-  font-weight: 600; color: var(--ef-text);
+  color: var(--ef-text);
 }
 body[data-ef-enabled="1"] .wtg9ga_panelList { border-bottom: 1px solid var(--ef-border); padding-bottom: 10px; }
 body[data-ef-enabled="1"] .wtg9ga_footArea { border-top: 1px solid var(--ef-border); }
@@ -1509,6 +1567,52 @@ body[data-ef-scheme=dark] .ef-quick-toggle[data-active="1"] .ef-quick-dot { back
 }
 @media(prefers-reduced-motion: reduce) {
   .ef-hud-root *, .ef-scenery * { transition: none !important; animation: none !important; }
+}
+
+/* The document transition exists only for discrete appearance changes. */
+html[data-ef-appearance]::view-transition { pointer-events: none; }
+html[data-ef-appearance]::view-transition-group(root) { animation-duration: 205ms; }
+html[data-ef-appearance]::view-transition-old(root),
+html[data-ef-appearance]::view-transition-new(root) {
+  animation-duration: 205ms; animation-timing-function: cubic-bezier(.26,.66,.26,1);
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-conversation-content]::after {
+  transition: opacity 165ms ease;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_card,.wtg9ga_newSession,.wnFoaW_projectRow,[role=menuitem]) {
+  transition: border-color 135ms ease, box-shadow 165ms ease, color 130ms ease, background-color 130ms ease;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.wtg9ga_root,.mP3x-q_frame) :is(.wnFoaW_sessionRow,.wtg9ga_panelRow) {
+  transition: color 135ms ease, background-color 145ms ease, box-shadow 165ms ease, scale 125ms ease-out;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-chat-group-part="response"] .xMeOpW_root::before {
+  transition: color 150ms ease;
+}
+/* Fade compact header details without moving the native window controls. */
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-ef-motion=reduced]) :is(.ef-hud-titlebar-cluster,.ef-hud-clock,.ef-hud-dot,.ef-enter-watch kbd,.ef-page-no,.ef-place > img,.ef-enter-watch img) {
+    transition: opacity 135ms ease, visibility 135ms, background-color 150ms ease;
+  }
+  @media (max-width: 850px) {
+    body:not([data-ef-motion=reduced]) :is(.ef-hud-clock,.ef-hud-dot) {
+      display: inline-block; opacity: 0; visibility: hidden; position: absolute; right: 0;
+    }
+  }
+  @media (max-width: 590px) {
+    body:not([data-ef-motion=reduced]) .ef-hud-titlebar-cluster {
+      display: flex; opacity: 0; visibility: hidden; pointer-events: none;
+    }
+  }
+  @supports (transition-behavior: allow-discrete) {
+    body:not([data-ef-motion=reduced]) :is(.ef-enter-watch kbd,.ef-page-no,.ef-place > img,.ef-enter-watch img) {
+      transition: opacity 130ms, display 130ms allow-discrete;
+    }
+    @starting-style {
+      body:not([data-ef-motion=reduced]) :is(.ef-enter-watch kbd,.ef-page-no,.ef-place > img,.ef-enter-watch img) { opacity: 0; }
+    }
+    @media(max-width:840px) { .ef-enter-watch kbd,.ef-page-no { opacity: 0; } }
+    @media(max-width:650px) { .ef-place > img,.ef-enter-watch img { opacity: 0; } }
+  }
 }
 
 /* === 14. Fix Popup Menu Checkerboard & Stacking Glitch === */
@@ -1747,25 +1851,215 @@ body[data-ef-enabled="1"] [role="menuitem"] {
   letter-spacing: 0.1em;
 }
 
-/* Deliberate, slow GPU disappear/reappear on underlying DSH workspace when Watch/Settings opens/closes.
+/* Share one response curve with the Watch and settings layers.
    Never apply transform to .mP3x-q_centerCol / .mP3x-q_rightbarCol / .an3WzG_header, because
    they contain position:fixed titlebar corner controls and floating panels. */
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.an3WzG_body, .wtg9ga_root, .mP3x-q_bottomRow) {
-  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 340ms cubic-bezier(.22,.8,.26,1), opacity 320ms cubic-bezier(.22,.8,.26,1);
   transform-origin: center center;
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.an3WzG_body, .wtg9ga_root, .mP3x-q_bottomRow) {
-  transform: scale(0.94) translate3d(0, 14px, 0);
+  transform: scale(.975) translate3d(0, 7px, 0);
   opacity: 0;
 }
 body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_rightbarCol, .an3WzG_header > :not([data-conversation-header-corner])) {
-  transition: opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 320ms cubic-bezier(.22,.8,.26,1);
 }
 body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced"]) :is(.mP3x-q_rightbarCol, .an3WzG_header > :not([data-conversation-header-corner])) {
   opacity: 0;
 }
 
 `;
+}
+
+
+    // --- src/shell-motion.js ---
+// Only rare, whole-layout edits need an old and new compositor frame.
+// Sliders, stream updates and Watch navigation never snapshot the document.
+function makeAppearanceTransition(ReactDOM) {
+  let active, pending;
+  const release = () => {
+    active?.skipTransition();
+    active = pending = null;
+    if (typeof document !== "undefined") document.documentElement?.removeAttribute("data-ef-appearance");
+  };
+  const swap = (apply, enabled) => {
+    if (typeof document === "undefined" || !document.body || !enabled || document.hidden) {
+      release();
+      apply();
+      return;
+    }
+    if (pending) { pending.apply = apply; return; }
+    if (!document.startViewTransition || (document.activeViewTransition && document.activeViewTransition !== active)) {
+      apply();
+      const target = document.querySelector('[data-shortcut-modal="settings"], [data-conversation-content]');
+      target?.animate?.([{opacity: .7}, {opacity: 1}], {duration: 160, easing: "ease-out"});
+      return;
+    }
+    active?.skipTransition();
+    const request = pending = { apply };
+    const commit = () => {
+      if (pending !== request) return;
+      pending = null;
+      if (ReactDOM?.flushSync) ReactDOM.flushSync(request.apply);
+      else request.apply();
+    };
+    document.documentElement.setAttribute("data-ef-appearance", "");
+    try {
+      const transition = active = document.startViewTransition(commit);
+      const finish = () => {
+        if (active === transition) {
+          active = null;
+          document.documentElement.removeAttribute("data-ef-appearance");
+        }
+      };
+      transition.ready.catch(() => {});
+      transition.finished.then(finish, finish);
+    } catch {
+      commit();
+      release();
+    }
+  };
+  return { swap, release, queued: () => !!pending };
+}
+
+// Work on the native scroll surface, never the fixed titlebar or the editor.
+// A navigation intent fades the old surface slightly. Only a committed host
+// session/phase change reveals the new surface. Cancelled actions recover too.
+function bindConversationMotion() {
+  const paneSelector = '[data-conversation-content]:not([data-conversation-variant="embedded"])';
+  const rowSelector = '.wnFoaW_sessionRow,.wtg9ga_newSession,.an3WzG_tab,.wtg9ga_panelRow';
+  const active = new Map();
+  const abort = new AbortController();
+  const surface = pane => pane?.querySelector('[data-conversation-scroll],.an3WzG_scrollBody');
+  const covered = () => document.hidden || document.body.hasAttribute("data-ef-surface-open") ||
+    document.documentElement.hasAttribute("data-ef-appearance");
+  const play = (node, entering) => {
+    if (!node?.animate || !node.isConnected || covered()) return;
+    const old = active.get(node);
+    const computed = old ? getComputedStyle(node) : null;
+    const start = computed ? Number(computed.opacity) : 1;
+    const offset = computed?.translate;
+    old?.cancel();
+    const frames = entering
+      ? [{ opacity: Math.min(start, .36), translate: offset && offset !== "none" ? offset : "0 5px" }, { opacity: 1, translate: "0 0" }]
+      : [{ opacity: start }, { opacity: .58, offset: .32 }, { opacity: 1 }];
+    const animation = node.animate(frames, { duration: entering ? 230 : 290, easing: entering ? "cubic-bezier(.2,.74,.24,1)" : "ease-in-out" });
+    active.set(node, animation);
+    animation.onfinish = animation.oncancel = () => {
+      if (active.get(node) === animation) active.delete(node);
+    };
+  };
+  const before = e => {
+    if (covered() || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey ||
+        !(e.target instanceof Element) || e.target.closest('[role=dialog],.ef-wpc-overlay')) return;
+    const key = e.type === "keydown";
+    if (key ? e.key !== "Enter" && e.key !== " " && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") : e.button !== 0) return;
+    const row = e.target.closest(rowSelector);
+    if (row?.matches(".wnFoaW_selected,.an3WzG_tabActive,.wtg9ga_panelActive")) return;
+    let pane;
+    if (row || key && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") pane = document.querySelector(paneSelector);
+    else if (e.target.closest(key ? '[contenteditable=true]' : '.GRgSLq_primary')) {
+      if (key && e.key !== "Enter") return;
+      pane = e.target.closest('[data-content-phase="hero"]');
+    }
+    play(surface(pane), false);
+  };
+  for (const event of ["pointerdown", "keydown"]) document.addEventListener(event, before, { capture: true, passive: true, signal: abort.signal });
+  const observer = new MutationObserver(records => {
+    if (covered()) return;
+    const panes = new Set();
+    for (const { target, oldValue, attributeName } of records) {
+      if (!target.isConnected || !target.matches(paneSelector) || target.getAttribute(attributeName) === oldValue) continue;
+      panes.add(target);
+    }
+    for (const pane of panes) play(surface(pane), true);
+  });
+  observer.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true,
+    attributeFilter: ["data-content-phase", "data-conversation-session"] });
+  return () => {
+    observer.disconnect();
+    abort.abort();
+    for (const a of active.values()) a.cancel();
+    active.clear();
+  };
+}
+
+// React may remove portals before an exit animation can run. Cache only their
+// geometry, then fade an inert paint layer. Never retain live controls, IDs,
+// forms, links, custom elements, or application listeners after dismissal.
+function makePopupMotion() {
+  const open = new Map(), tails = new Set();
+  const measure = el => {
+    if (!open.has(el) || !el.isConnected) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const css = getComputedStyle(el);
+    open.set(el, { rect, color: css.color, background: css.backgroundColor, border: css.borderRadius, shadow: css.boxShadow });
+  };
+  const resize = typeof ResizeObserver === "function" ? new ResizeObserver(entries => {
+    for (const {target} of entries) measure(target);
+  }) : null;
+  const show = el => {
+    if (open.has(el) || !el.animate || el.closest(".ef-wpc-overlay,[data-ef-popup-tail]")) return;
+    open.set(el, null);
+    resize?.observe(el);
+    if (!resize) requestAnimationFrame(() => measure(el));
+    if (el.matches('[role="menu"],[role="listbox"]')) {
+      el.animate([{opacity: 0, translate: "0 -4px"}, {opacity: 1, translate: "0 0"}],
+        {duration: 145, easing: "cubic-bezier(.2,.72,.22,1)"});
+    }
+  };
+  const retire = () => {
+    for (const [el, info] of open) {
+      if (el.isConnected) continue;
+      open.delete(el);
+      resize?.unobserve(el);
+      if (!info || document.hidden || tails.size >= 3) continue;
+      const { rect, background, border, shadow, color } = info;
+      const plate = document.createElement("div");
+      plate.inert = true;
+      plate.setAttribute("aria-hidden", "true");
+      plate.setAttribute("data-ef-popup-tail", "");
+      Object.assign(plate.style, {
+        position: "fixed", pointerEvents: "none", overflow: "hidden", zIndex: "1200",
+        margin: "0", left: rect.left+"px", top: rect.top+"px", width: rect.width+"px", height: rect.height+"px",
+        borderRadius: border, color, background: background === "rgba(0, 0, 0, 0)" ? "var(--ef-surface-elevated)" : background,
+        boxShadow: shadow, contain: "strict",
+      });
+      // Recreate only lightweight menu typography. Complex dialogs leave a
+      // short, translucent plate instead of copying sensitive form contents.
+      const menu = el.matches('[role="menu"],[role="listbox"]');
+      const plain = menu && el.getElementsByTagName("*").length < 90 &&
+        !el.querySelector("input,textarea,form,[contenteditable],iframe,video,canvas,img");
+      if (plain) {
+        plate.className = el.className;
+        const copy = (source, dest) => {
+          for (const child of source.childNodes) {
+            if (child.nodeType === 3) dest.append(child.data);
+            else if (child.nodeType === 1 && /^(DIV|SPAN|BUTTON|LI|UL|P|STRONG|SMALL)$/.test(child.tagName)) {
+              const part = document.createElement(child.tagName === "BUTTON" ? "div" : child.tagName);
+              part.className = child.className;
+              dest.append(part);
+              copy(child, part);
+            }
+          }
+        };
+        copy(el, plate);
+      }
+      document.body.append(plate);
+      tails.add(plate);
+      const exit = plate.animate([{opacity: plain ? .76 : .28, scale: 1}, {opacity: 0, scale: .989}],
+        { duration: plain ? 115 : 90, easing: "ease-out", fill: "forwards" });
+      exit.onfinish = exit.oncancel = () => { plate.remove(); tails.delete(plate); };
+    }
+  };
+  return { show, retire, get size() { return open.size; }, dispose() {
+    resize?.disconnect();
+    open.clear();
+    for (const el of tails) el.remove();
+    tails.clear();
+  }};
 }
 
 
@@ -2020,6 +2314,14 @@ function makeUguiRenderer(React) {
   const wrapMemo = typeof React.memo === "function" ? React.memo : (c) => c;
   const useViewportLayout = React.useLayoutEffect || React.useEffect;
 
+  function WatchLabel({ value }) {
+    const previous = React.useRef(value);
+    const old = previous.current;
+    useViewportLayout(() => { previous.current = value; }, [value]);
+    return h("span", { key:value, className:"ef-watch-label", "data-before":old === value ? undefined : old },
+      h("span", null, value));
+  }
+
   // A pure walk produces native elements directly. Hundreds of non-interactive
   // nodes no longer allocate state/effects or re-render on pointer movement.
   function UguiNode({ node, rootName, parentW, parentH, bindings, forceActiveSet, hideSet,
@@ -2064,7 +2366,11 @@ function makeUguiRenderer(React) {
       }
     }
 
-    const imageEl = uguiImage(h, node.image, binding, layoutBox);
+    const sprite = uguiImage(h, node.image, binding, layoutBox);
+    const imageEl = binding?.alternateSprite
+      ? h("div", {className:"ef-watch-dual", "data-alternate":binding.alternateActive},
+          sprite, uguiImage(h, node.image, {...binding, spriteUrl:binding.alternateSprite}, layoutBox))
+      : sprite;
     const txt = node.text;
     const value = binding?.textOverride ?? (txt?.enabled !== false ? txt?.value : null);
     // Remove empty Unity world objects (including enormous particle-system
@@ -2152,7 +2458,7 @@ function makeUguiRenderer(React) {
         alignItems: mapVAlign(txt?.vAlign),
         textAlign: txt?.hAlign === 4 ? "right" : txt?.hAlign === 2 ? "center" : "left",
       },
-    }, h("span", null, value)) : null;
+    }, binding?.animateLabel ? h(WatchLabel, {value}) : h("span", null, value)) : null;
     if (binding?.mirrorPlane) {
       // Unity Y=180° projects to a reflection. The exported Z rotation
       // contains 180°, so apply the missing local Y inversion after it.
@@ -2174,22 +2480,33 @@ function makeUguiRenderer(React) {
       const el = vpRef.current;
       const stage = stageRef.current;
       if (!el || !stage) return undefined;
-      let lastScale = 0;
+      let lastScale = 0, resizeEffect = null;
       const update = (rect) => {
         const scale = Math.min(rect.width / designW, rect.height / designH);
         if (scale <= 0 || scale === lastScale) return;
+        // During a drag the browser already interpolates viewport dimensions.
+        // Only ease discontinuous jumps (maximize, restore, display changes).
+        const jump = lastScale && Math.abs(scale / lastScale - 1) > .12;
+        const previous = jump && stage.animate && document.body.dataset.efMotion !== "reduced"
+          ? getComputedStyle(stage).transform : null;
+        resizeEffect?.cancel();
+        resizeEffect = null;
         lastScale = scale;
         stage.style.transform = "translate(-50%, -50%) scale(" + scale.toFixed(6) + ")";
+        if (previous && previous !== "none") {
+          resizeEffect = stage.animate([{transform:previous}, {transform:stage.style.transform}],
+            {duration:175, easing:"cubic-bezier(.18,.78,.3,1)"});
+        }
       };
       const measure = () => update(el.getBoundingClientRect());
       measure();
       if (typeof ResizeObserver !== "undefined") {
         const ro = new ResizeObserver(([entry]) => { if (entry) update(entry.contentRect); });
         ro.observe(el);
-        return () => ro.disconnect();
+        return () => { ro.disconnect(); resizeEffect?.cancel(); };
       }
       window.addEventListener("resize", measure);
-      return () => window.removeEventListener("resize", measure);
+      return () => { window.removeEventListener("resize", measure); resizeEffect?.cancel(); };
     }, [designW, designH, stageRef]);
 
     if (!scene?.root) return null;
@@ -2206,13 +2523,13 @@ function makeUguiRenderer(React) {
     );
   });
 
-  return { UguiSceneViewport, UguiNode };
+  return { UguiSceneViewport, UguiNode, WatchLabel };
 }
 
 
     // --- src/terrain-engine.js ---
 // The grid is dense around the Watch dial and coarser outside the navigation
-// area. Keep only the immutable CPU mesh between openings, never a GL context.
+// area. The mesh is immutable. The map owns the short-lived GL surface.
 let watchTerrainMesh;
 function buildWatchTerrainMesh() {
   if (watchTerrainMesh) return watchTerrainMesh;
@@ -2804,7 +3121,26 @@ function makeWatchChart(canvas) {
 }
 
 let parkedTerrain = null;
+let prepareId = null;
+// Compile once when the browser has idle time. Reuse the same bounded,
+// disposable surface as a recently closed Watch. No drawing loop runs here.
+function prepareWatchTerrain() {
+  if (typeof window === "undefined" || !window.requestIdleCallback || prepareId !== null ||
+      parkedTerrain || navigator.connection?.saveData) return;
+  prepareId = window.requestIdleCallback(() => {
+    prepareId = null;
+    if (parkedTerrain || document.hidden || !document.body?.hasAttribute("data-ef-enabled") ||
+        document.querySelector(".ef-map-field") || document.body.dataset.efMotion === "reduced") return;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 4;
+    canvas.setAttribute("aria-hidden", "true");
+    const engine = createWatchTerrain(canvas);
+    if (engine) parkedTerrain = { canvas, engine, timer: setTimeout(releaseWatchTerrain, 20000) };
+  });
+}
 function releaseWatchTerrain() {
+  if (prepareId !== null) window.cancelIdleCallback?.(prepareId);
+  prepareId = null;
   if (!parkedTerrain) return;
   clearTimeout(parkedTerrain.timer);
   parkedTerrain.engine.dispose();
@@ -2830,6 +3166,40 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const hint = root.querySelector(".ef-map-help");
   const defaultHint = hint.textContent;
   const current = sites.find(site => site.active) || { x:0, z:0 };
+  const readouts = new Map();
+  function changeLabel(label, text) {
+    const old = readouts.get(label);
+    if (old?.target === text || (!old && label.textContent === text)) return;
+    const alpha = old ? Number(getComputedStyle(label).opacity) : 1;
+    old?.effect.cancel();
+    if (reduced || !label.animate || suspended) {
+      label.textContent = text;
+      readouts.delete(label);
+      return;
+    }
+    const run = { target: text, effect: null };
+    readouts.set(label, run);
+    const reveal = () => {
+      if (dead || readouts.get(label) !== run) return;
+      run.effect?.cancel();
+      label.textContent = text;
+      run.effect = label.animate([{opacity:0, translate:"0 4px"}, {opacity:1, translate:"none"}],
+        {duration:130, easing:"ease-out"});
+      run.effect.onfinish = () => { if (readouts.get(label) === run) readouts.delete(label); };
+    };
+    if (alpha < .05) reveal();
+    else {
+      run.effect = label.animate([{ opacity:alpha }, { opacity:0 }], { duration:66*alpha, fill:"both" });
+      run.effect.onfinish = reveal;
+    }
+  }
+  function stopReadouts() {
+    for (const [label, run] of readouts) {
+      run.effect.cancel();
+      label.textContent = run.target;
+    }
+    readouts.clear();
+  }
   let velocity = 0, returnAt = -Infinity, leftSurface = false;
   let slowFrames = 0, held = null;
   // The transparent rotating rings are much larger than the map itself.
@@ -2852,7 +3222,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     }
   }
   const initial = caption.textContent;
-  const view = { ...watchHomeView };
+  const view = { ...watchHomeView, orbitX: current.x, orbitZ: current.z };
   const goal = { ...view };
   let canvas, engine, span, frame = 0, drag, flight, preview = null;
   let intro = 0, introStart = 0, introTimer = 0, last = 0, dead = false, suspended = false;
@@ -2861,16 +3231,26 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const schedule = () => {
     if (!dead && !suspended && !frame && !document.hidden) frame = requestAnimationFrame(update);
   };
+  let resizeTimer = 0;
+  // Keep the current texture while dragging the window. Reallocate its pixel
+  // buffer once at rest, immediately before drawing the replacement frame.
+  let nextSize = 0;
   const resize = () => {
+    if (dead || suspended) return;
     const viewport = root.closest(".ef-ugui-viewport");
     const scale = viewport ? Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080) : 1;
+    if (scale <= 0 || !field.clientWidth) return;
     span = field.clientWidth;
     // Contours use fwidth and orbit paths use texel size. Keep the same
     // pixel grid through motion and rest, including under frame pressure.
     const size = watchClamp(Math.round(span * extentScale * scale * (window.devicePixelRatio || 1)), 336, 960);
-    if (canvas.width !== size) canvas.width = canvas.height = size;
+    nextSize = size;
     schedule();
   };
+  function resizeSoon() {
+    clearTimeout(resizeTimer);
+    if (!dead && !suspended) resizeTimer = setTimeout(resize, 105);
+  }
   function install(planar) {
     canvas?.removeEventListener("webglcontextlost", lost);
     engine?.dispose();
@@ -2896,7 +3276,8 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   }
   function update(now) {
     frame = 0;
-    if (dead || document.hidden) return;
+    if (dead || suspended || document.hidden || !span) return;
+    if (nextSize && canvas.width !== nextSize) canvas.width = canvas.height = nextSize;
     const dt = last ? watchClamp(now-last,1,76) : 16;
     last = now;
     let moving = false;
@@ -2938,7 +3319,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
         moving = true;
       }
       const blend = reduced ? 1 : 1 - Math.exp(-dt / (drag ? 28 : 74));
-      for (const k of ["yaw","tilt","longitude","latitude","focusX","focusZ"]) {
+      for (const k of ["yaw","tilt","longitude","latitude","focusX","focusZ","orbitX","orbitZ"]) {
         const diff = goal[k] - view[k];
         if (Math.abs(diff) < .0008 || reduced) view[k] = goal[k];
         else { view[k] += diff * blend; moving = true; }
@@ -2958,14 +3339,13 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     const mode = camera.t >= .98 ? "orbit" : camera.t > .001 ? "transit" : "surface";
     if (root.dataset.view !== mode) {
       root.dataset.view = mode;
-      hint.textContent = mode === "orbit" ? "拖动星球　/　滚轮拉近返回地表" : defaultHint;
+      changeLabel(hint, mode === "orbit" ? "拖动星球　/　滚轮拉近返回地表" : defaultHint);
     }
     markers.style.opacity = String(camera.signals);
     markers.style.visibility = camera.signals > .02 ? "visible" : "hidden";
     horizon.style.opacity = String(1-camera.cover);
     if (camera.cover > 0) {
-      const target = preview || current;
-      let [u,v,facing] = projectWatchGlobe(target.x,target.z,camera);
+      let [u,v,facing] = projectWatchGlobe(view.orbitX,view.orbitZ,camera);
       if (planar && facing>0) {
         // The fallback maps each parallel linearly across its visible chord.
         const halfChord = Math.sqrt(Math.max(0,(camera.r*.5)**2-(v-.5)**2));
@@ -2988,7 +3368,9 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
         const [x,y] = project(site.x, site.z, camera);
         const pin = pins[i];
         // A zoomed-out-of-view site remains reachable from the banner.
-        pin.style.visibility = Math.hypot(x-.5,y-.5) > .458 ? "hidden" : "visible";
+        const fade = watchClamp((.458 - Math.hypot(x-.5,y-.5)) / .052, 0, 1);
+        pin.style.opacity = String(fade * fade * (3 - 2 * fade));
+        pin.style.visibility = fade > 0 ? "visible" : "hidden";
         pin.style.transform = "translate3d(" + (x*span).toFixed(2) + "px," + (y*span).toFixed(2) + "px,0)";
         // Flip toward the centre near the upper rim. Hysteresis prevents
         // repeated flips while a marker crosses the boundary during a drag.
@@ -3002,7 +3384,9 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const highlight = (site, fromBanner = false) => {
     if (flight || drag || preview === site) return;
     preview = site;
-    caption.textContent = site ? site.title : initial;
+    changeLabel(caption, site ? site.title : initial);
+    goal.orbitX = (site || current).x;
+    goal.orbitZ = (site || current).z;
     for (let i = 0; i < sites.length; i++) {
       const match = site === sites[i];
       pins[i].toggleAttribute("data-preview", match);
@@ -3011,8 +3395,9 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
       if (match && row && !fromBanner) {
         const list = row.parentElement;
         const top = row.offsetTop, bottom = top + row.offsetHeight;
-        if (top < list.scrollTop) list.scrollTop = top;
-        else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+        const next = top < list.scrollTop ? top : bottom > list.scrollTop + list.clientHeight
+          ? bottom - list.clientHeight : null;
+        if (next !== null) list.scrollTo({top:next, behavior:reduced ? "instant" : "smooth"});
       }
     }
     if (fromBanner || !site) {
@@ -3111,17 +3496,42 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   field.addEventListener("pointermove", move);
   field.addEventListener("lostpointercapture", end);
   document.addEventListener("visibilitychange", visible);
-  window.addEventListener("resize", resize);
-  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resizeSoon) : null;
+  if (!observer) window.addEventListener("resize", resizeSoon);
   observer?.observe(root.closest(".ef-ugui-viewport") || root);
   apiRef.current = {
     highlight, reset, deploy,
+    setReduced(value) {
+      if (value === reduced) return;
+      reduced = value;
+      if (value) {
+        stopReadouts();
+        clearTimeout(introTimer);
+        introTimer = intro = 0;
+        view.rise = view.scan = 1;
+        root.removeAttribute("data-deploy");
+      }
+      schedule();
+    },
     suspend(value) {
+      if (value === suspended) return;
       suspended = value;
       if (value) {
+        clearTimeout(resizeTimer);
         cancelAnimationFrame(frame);
         frame = last = 0;
-      } else schedule();
+        end();
+        stopReadouts();
+        if (introTimer) {
+          clearTimeout(introTimer);
+          introTimer = 0;
+          intro = -1;
+        }
+      } else {
+        if (intro < 0) view.rise = view.scan = 0;
+        resize();
+        schedule();
+      }
     },
     flyTo(site) {
       if (flight || reduced) return;
@@ -3137,6 +3547,8 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   };
   return () => {
     dead = true;
+    stopReadouts();
+    clearTimeout(resizeTimer);
     clearTimeout(introTimer);
     root.removeAttribute("data-deploy");
     balanceFrame(0,false);
@@ -3152,7 +3564,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     field.removeEventListener("pointerdown", start);
     field.removeEventListener("pointermove", move);
     field.removeEventListener("lostpointercapture", end);
-    window.removeEventListener("resize", resize);
+    if (!observer) window.removeEventListener("resize", resizeSoon);
     document.removeEventListener("visibilitychange", visible);
     canvas.removeEventListener("webglcontextlost", lost);
     canvas.remove();
@@ -3171,7 +3583,8 @@ function makeWatchMap(React, LiveClock) {
   return React.memo(function WatchMap({ sessions, api, navigate, reduced, busy, title, create }) {
     const root = React.useRef(null);
     const selected = sessions.find(s => s.active);
-    useLayout(() => mountWatchCamera(root.current, sessions, reduced, api), [sessions, reduced, api]);
+    useLayout(() => mountWatchCamera(root.current, sessions, reduced, api), [sessions, api]);
+    useLayout(() => api.current?.setReduced(reduced), [api, reduced]);
     return h("section", { ref: root, className: "ef-ugui-center-map", "aria-label": "塔卫二会话地图" },
       h("div", {
         className: "ef-map-field", role: "group", "aria-label": "拖动旋转，滚轮拉远至轨道，拉近返回地表，双击复位",
@@ -3449,6 +3862,56 @@ let watchSettingLabels = [
   "Token Saver",
 ];
 
+// The workspace has a single visual owner. A retiring dialog cannot release a
+// newer dialog, even when Desktop replaces the portal in the same frame.
+let watchWorkspaceOwner = null;
+function occupyWatchWorkspace(owner) {
+  if (!owner || !document.body) return;
+  watchWorkspaceOwner = owner;
+  document.body.removeAttribute("data-ef-handoff");
+  document.body.setAttribute("data-ef-surface-open", "1");
+}
+function releaseWatchWorkspace(owner) {
+  if (!owner || watchWorkspaceOwner !== owner) return;
+  watchWorkspaceOwner = null;
+  document.body?.removeAttribute("data-ef-handoff");
+  document.body?.removeAttribute("data-ef-surface-open");
+}
+
+// Keep the last composited opacity when changing destination mid-transition.
+// Sampling WAAPI progress avoids a style/layout flush on each key press.
+const watchFades = new WeakMap();
+function mixWatchLayer(el, to, duration, done, initial = 1) {
+  if (!el) return;
+  watchFades.get(el)?.();
+  const from = el.style.opacity === "" ? initial : Number(el.style.opacity);
+  if (!duration || !el.animate || Math.abs(to - from) < .002) {
+    el.style.opacity = String(to);
+    done?.();
+    return;
+  }
+  const ms = Math.max(85, Math.round(duration * Math.abs(to - from)));
+  const animation = el.animate([{ opacity: from }, { opacity: to }], {
+    duration: ms, easing: "cubic-bezier(.28,0,.2,1)", fill: "both",
+  });
+  let timer;
+  const retire = (finish) => {
+    if (watchFades.get(el) !== interrupt) return;
+    watchFades.delete(el);
+    clearTimeout(timer);
+    const p = finish ? 1 : (animation.effect?.getComputedTiming().progress ?? 0);
+    el.style.opacity = String(from + (to - from) * p);
+    animation.onfinish = null;
+    animation.cancel();
+    if (finish) done?.();
+  };
+  const interrupt = () => retire(false);
+  watchFades.set(el, interrupt);
+  animation.onfinish = () => retire(true);
+  timer = setTimeout(() => retire(true), ms + 160);
+  return interrupt;
+}
+
 function makeRadialSettingsBridge(React, ReactDOM, controller) {
   const h = React.createElement;
   const useLayout = React.useLayoutEffect || React.useEffect;
@@ -3461,7 +3924,11 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
     const navList = nav?.querySelector(".AnXs9G_navList");
     const header = panelEl.querySelector(".AnXs9G_header");
     const options = panelEl.querySelector(".AnXs9G_options");
-    const [section, setSection] = React.useState(null);
+    const [section, setSection] = React.useState(() => {
+      const rows = readSectionsFromPanel(panelEl);
+      const row = rows.find(r => r.active) || rows[0];
+      return row ? { label: row.label, index: row.index, count: rows.length, btn: row.btn } : null;
+    });
     const previous = React.useRef(null);
     const reduced = cfg.motion === "reduced";
 
@@ -3490,6 +3957,8 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       });
       return () => {
         observer.disconnect();
+        navList.removeAttribute("data-ef-cursor");
+        for (const key of ["--ef-tab-xy", "--ef-tab-w", "--ef-tab-h"]) navList.style.removeProperty(key);
         for (const btn of navList.querySelectorAll("[data-ef-icon]")) {
           btn.removeAttribute("data-ef-icon");
           btn.style.removeProperty("--ef-gs-icon");
@@ -3497,27 +3966,121 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       };
     }, [panelEl, navList, header, options]);
 
-    // The host scroll viewport serves both of these non-overlapping clip targets.
-    // Switch its binding only after the previous animation has been retired.
+    // The cursor lives in the native scrollport. Offset coordinates stay valid as
+    // the list scrolls, so neither scrolling nor the transition needs a JS loop.
+    useLayout(() => {
+      if (!navList || !section?.btn) return;
+      const active = section.btn;
+      let selected = active;
+      const position = () => {
+        if (!selected.isConnected || !selected.offsetWidth) return;
+        const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = selected;
+        navList.style.setProperty("--ef-tab-xy", "translate3d(" + x + "px," + y + "px,0)");
+        navList.style.setProperty("--ef-tab-w", w + "px");
+        navList.style.setProperty("--ef-tab-h", h + "px");
+        navList.setAttribute("data-ef-cursor", "");
+      };
+      const mark = btn => {
+        if (selected !== btn) selected.removeAttribute("data-ef-mark");
+        selected = btn;
+        btn.setAttribute("data-ef-mark", "");
+        position();
+      };
+      // ResizeObserver reports the first layout before paint. Reading the
+      // newly unhidden grid from a layout effect forces a second full layout.
+      active.setAttribute("data-ef-mark", "");
+      let firstLayout = true;
+      const layout = () => {
+        // Read geometry before moving the cursor. Calling scrollIntoView on
+        // every mount after writing CSS can force another layout in this frame.
+        if (firstLayout && selected === active && active.isConnected) {
+          firstLayout = false;
+          const item = active.getBoundingClientRect();
+          const list = navList.getBoundingClientRect();
+          if (item.top < list.top || item.bottom > list.bottom || item.left < list.left || item.right > list.right) {
+            active.scrollIntoView?.({ behavior: reduced ? "instant" : "smooth", block: "nearest", inline: "nearest" });
+          }
+        }
+        position();
+      };
+      const resize = typeof ResizeObserver === "function" ? new ResizeObserver(layout) : null;
+      if (!resize) layout();
+      resize?.observe(navList);
+      resize?.observe(active);
+
+      // Leave native controls, input state and tab order intact. Only direct user
+      // navigation waits for the outgoing frame; Watch routes are already fading.
+      let pending = null;
+      let exits = [];
+      let handoff = null;
+      const clear = () => {
+        if (handoff !== null) clearTimeout(handoff);
+        handoff = pending = null;
+        for (const fx of exits) { fx.onfinish = null; fx.cancel(); }
+        exits = [];
+      };
+      const restore = () => { clear(); mark(active); };
+      const finish = () => {
+        const target = pending;
+        if (!target || target === active || !navList.contains(target) || !panelEl.isConnected ||
+            panelEl.hasAttribute("data-ef-watch-home") || options.inert) return restore();
+        // Keep the outgoing pose until the host has committed its selected row.
+        // Cancelling on click would expose the old section for one painted frame.
+        // A disabled or vetoed navigation must not leave the form invisible.
+        handoff = setTimeout(restore, 260);
+        target.click();
+      };
+      const choose = event => {
+        if (handoff !== null) return;
+        const btn = event.target.closest?.("button.AnXs9G_navCell");
+        if (!event.isTrusted || event.defaultPrevented || !btn || btn.disabled || !options.animate ||
+            options.inert || panelEl.hasAttribute("data-ef-mixing") || (!pending && btn === active)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        mark(btn);
+        pending = btn;
+        if (exits.length) {
+          // A quick reversal should continue from the current frame.
+          for (const fx of exits) fx.playbackRate = btn === active ? -1 : 1;
+          return;
+        }
+        const title = header.querySelector(".ef-gs-title-text");
+        const number = header.querySelector(".ef-gs-loadbar > span");
+        exits = [options, title, number].filter(Boolean).map(el => el.animate(
+          [{}, { opacity: 0, translate: "0 -5px" }],
+          { duration: 86, easing: "cubic-bezier(.45,0,.85,.6)", fill: "forwards" }));
+        exits[0].onfinish = finish;
+      };
+      if (!reduced) navList.addEventListener("click", choose, true);
+      return () => {
+        navList.removeEventListener("click", choose, true);
+        resize?.disconnect();
+        clear();
+        selected.removeAttribute("data-ef-mark");
+      };
+    }, [panelEl, navList, header, options, section?.btn, reduced]);
+
     useLayout(() => {
       if (!section || !nav || !header || !options) return;
       const entering = previous.current === null;
       const changed = previous.current !== section.btn;
       previous.current = section.btn;
-      if (changed) section.btn.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       if (reduced || !changed) return;
+      if (!entering && options.animate) {
+        const incoming = [options, header.querySelector(".ef-gs-title-text"),
+          header.querySelector(".ef-gs-loadbar > span")].filter(Boolean).map(el =>
+          el.animate([{ opacity: 0, translate: "0 7px" }, { opacity: 1, translate: "0 0" }],
+            { duration: 192, easing: "cubic-bezier(.18,.74,.26,1)" }));
+        return () => incoming.forEach(fx => fx.cancel());
+      }
       nav.setAttribute("data-ef-node", "Main/TabsPC");
-      // Keep the progress track and close button stationary between sections.
-      const topTarget = entering ? header : header.querySelector(".ef-gs-title-text");
-      topTarget?.setAttribute("data-ef-node", "Main/TopNode");
-      options.setAttribute("data-ef-node", entering ? "Main/ContentNode" : "Main/ContentNode/SettingListNode");
-      const stop = controller.anim.playClip(panelEl, entering ? "gamesetting_in" : "gamesetting_change", {
-        baseline: "end", speed: 1,
-      });
+      header.setAttribute("data-ef-node", "Main/TopNode");
+      options.setAttribute("data-ef-node", "Main/ContentNode");
+      const stop = controller.anim.playClip(panelEl, "gamesetting_in", { baseline: "end", speed: 1 });
       return () => {
         stop();
         nav.removeAttribute("data-ef-node");
-        topTarget?.removeAttribute("data-ef-node");
+        header.removeAttribute("data-ef-node");
         options.removeAttribute("data-ef-node");
       };
     }, [panelEl, nav, header, options, section?.btn, reduced]);
@@ -3534,60 +4097,94 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
           h("span", null, position),
           h("div", { className: "ef-gs-loadbar-track" },
             h("div", { className: "ef-gs-loadbar-fill", style: { transform: "scaleX(" + ((section.index + 1) / section.count) + ")" } })),
-          h("span", null, total))), header),
+          h("span", { key: total, className: "ef-gs-total" }, total))), header),
       ReactDOM.createPortal(h("div", { className: "ef-gs-sidebar-foot" },
         h("button", { type: "button", onClick: openWatch, title: zh ? "返回 Watch 菜单" : "Back to Watch" }, "WATCH")), nav));
   }
 
   const SettingsWatch = React.memo(makeWatchHubOverlay(React, controller));
 
-  function SettingsSurface({ panel, cfg, busy, onWatchHomeChange }) {
+  function SettingsSurface({ panel, cfg, busy, onWatchHomeChange, alreadyOpen }) {
     const initialSectionRef = React.useRef(undefined);
     if (initialSectionRef.current === undefined) {
       initialSectionRef.current = controller.consumePendingSection();
     }
-    const [home, setHome] = React.useState(() => initialSectionRef.current === null);
+    const [home, setHome] = React.useState(() => !alreadyOpen && initialSectionRef.current === null);
     const [rows, setRows] = React.useState(() => readSectionsFromPanel(panel));
-    // Keep the outgoing surface alive only for the compositor crossfade.
+    // Park the live map instead of mounting a second scene on the way back.
+    const [visited, setVisited] = React.useState(home);
+    React.useEffect(() => { if (home) warmSettingsArt(rows); }, [home, rows]);
     const [cross, setCross] = React.useState(null);
     const homeRef = React.useRef(home);
-    homeRef.current = home;
+    const leaving = React.useRef(false);
+    const bypass = React.useRef(false);
+    const overlay = panel.closest(".AnXs9G_overlay") || panel;
     const finishCross = React.useCallback(() => setCross(null), []);
+    const resume = React.useCallback(() => {
+      if (!leaving.current) return;
+      leaving.current = false;
+      overlay.removeAttribute("data-ef-leaving");
+      occupyWatchWorkspace(panel);
+      mixWatchLayer(overlay, 1, cfg.motion === "reduced" ? 0 : 250, () => overlay.style.removeProperty("opacity"));
+    }, [cfg.motion, overlay, panel]);
     const goHome = React.useCallback(() => {
-      if (home) return;
-      if (cfg.motion !== "reduced") panel.setAttribute("data-ef-from-settings", "1");
+      resume();
+      if (homeRef.current) return;
+      homeRef.current = true;
+      setVisited(true);
       setCross(cfg.motion === "reduced" ? null : "watch");
       setHome(true);
-    }, [home, cfg.motion, panel]);
-
-    const restoreSurface = React.useCallback(() => {
-      if (typeof document === "undefined") return;
-      if (cfg.motion === "reduced" || typeof requestAnimationFrame !== "function") {
-        document.body?.removeAttribute("data-ef-surface-open");
-      } else {
-        requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
-      }
-    }, [cfg.motion]);
+    }, [cfg.motion, resume]);
 
     const close = React.useCallback(() => {
-      restoreSurface();
-      panel.querySelector(".AnXs9G_close")?.click();
-    }, [panel, restoreSurface]);
+      if (!panel.isConnected) return;
+      bypass.current = true;
+      try { panel.querySelector(".AnXs9G_close")?.click(); }
+      finally { bypass.current = false; }
+    }, [panel]);
+
+    // The native close listener destroys its portal synchronously. Keep a
+    // single modal and hand the click back after its visual exit has ended.
+    useLayout(() => {
+      const nativeExit = (e) => {
+        if (bypass.current || homeRef.current || e.defaultPrevented) return;
+        const button = e.target?.closest?.(".AnXs9G_close, .AnXs9G_mask");
+        if (!button || !overlay.contains(button)) return;
+        if (controller.getConfig().motion === "reduced") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (leaving.current) return;
+        leaving.current = true;
+        overlay.setAttribute("data-ef-leaving", "");
+        releaseWatchWorkspace(panel);
+        mixWatchLayer(overlay, 0, 310, () => {
+          if (leaving.current && panel.isConnected) close();
+        });
+      };
+      overlay.addEventListener("click", nativeExit, true);
+      occupyWatchWorkspace(panel);
+      if (!alreadyOpen && !homeRef.current && controller.getConfig().motion !== "reduced") {
+        mixWatchLayer(overlay, 1, 300, () => overlay.style.removeProperty("opacity"), 0);
+      }
+      return () => {
+        overlay.removeEventListener("click", nativeExit, true);
+        watchFades.get(overlay)?.();
+        overlay.removeAttribute("data-ef-leaving");
+        overlay.style.removeProperty("opacity");
+        releaseWatchWorkspace(panel);
+      };
+    }, [panel, overlay, close]);
 
     const select = React.useCallback((label) => {
+      resume();
       const list = readSectionsFromPanel(panel);
       const target = (label && matchSettingSection(list, label)) || list.find((r) => r.active) || list[0];
       if (!target) return;
       if (!target.active) target.btn.click();
-      panel.removeAttribute("data-ef-from-settings");
       if (homeRef.current) setCross(cfg.motion === "reduced" ? null : "settings");
+      homeRef.current = false;
       setHome(false);
-    }, [panel, cfg.motion]);
-
-    React.useEffect(() => () => {
-      panel.removeAttribute("data-ef-from-settings");
-      restoreSurface();
-    }, [panel, restoreSurface]);
+    }, [panel, cfg.motion, resume]);
 
     useLayout(() => {
       panel.toggleAttribute("data-ef-mixing", !!cross);
@@ -3619,9 +4216,6 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
 
     useLayout(() => {
       panel.toggleAttribute("data-ef-watch-home", home);
-      if (!home && typeof document !== "undefined" && document.body) {
-        document.body.setAttribute("data-ef-surface-open", "1");
-      }
       onWatchHomeChange?.(home);
       const toggle = () => {
         if (home) panel.querySelector(".ef-wpc-overlay")?.dispatchEvent(new Event("ef-request-close"));
@@ -3634,17 +4228,37 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       };
       const escape = (e) => {
         if (home || e.key !== "Escape" || e.defaultPrevented || e.isComposing ||
-            !panel.contains(document.activeElement) ||
+            (document.activeElement !== document.body && !panel.contains(document.activeElement)) ||
             document.querySelector('[role="menu"],[role="listbox"],[role="dialog"]:not([data-shortcut-modal="settings"])')) return;
         e.preventDefault();
         e.stopPropagation();
         goHome();
       };
-      if (!home) panel.querySelector('.AnXs9G_navCell[aria-current="true"]')?.focus({preventScroll:true});
+      // Do not steal focus back if a user has already reached a form control.
+      const focusRow = () => {
+        const focused = document.activeElement;
+        if (!panel.isConnected || homeRef.current || leaving.current ||
+            (focused && panel.contains(focused) && focused !== panel && !focused.closest(".ef-wpc-overlay"))) return;
+        panel.querySelector('.AnXs9G_navCell[aria-current="true"]')?.focus({preventScroll:true});
+      };
+      // A focus() in the first rAF requires a synchronous layout of the
+      // just-unhidden settings tree. Wait for its first completed layout.
+      let focusObserver, focusFrame;
+      if (!home) {
+        if (typeof ResizeObserver === "function") {
+          focusObserver = new ResizeObserver(() => {
+            focusObserver.disconnect();
+            focusRow();
+          });
+          focusObserver.observe(panel);
+        } else focusFrame = requestAnimationFrame(focusRow);
+      }
       panel.addEventListener("ef-toggle-watch", toggle);
       panel.addEventListener("ef-open-section", openSection);
       window.addEventListener("keydown", escape, true);
       return () => {
+        focusObserver?.disconnect();
+        if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
         panel.removeAttribute("data-ef-watch-home");
         onWatchHomeChange?.(false);
         panel.removeEventListener("ef-toggle-watch", toggle);
@@ -3653,9 +4267,9 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       };
     }, [home, panel, goHome, select, onWatchHomeChange]);
     return h(React.Fragment, null,
-      (home || cross) && ReactDOM.createPortal(h(SettingsWatch, {
+      visited && ReactDOM.createPortal(h(SettingsWatch, {
         open: true, onClose: close, busy, sections: rows, onSection: select,
-        hostPanel: panel, cross, finishCross,
+        hostPanel: panel, visible: home, cross, finishCross,
       }), panel),
       (!home || cross) && h(GameSettingSidebar, { panelEl: panel, cfg, returnHome: goHome }));
   }
@@ -3680,7 +4294,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
         overlay?.removeAttribute("data-ef-radial-open");
         current = overlay = null;
       };
-      const attach = (el) => {
+      const attach = (el, alreadyOpen = false) => {
         if (el === current) return;
         detach();
         current = el;
@@ -3688,7 +4302,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
         current?.setAttribute("data-ef-radial-open", "1");
         current?.setAttribute("data-ef-watch-home", "");
         overlay?.setAttribute("data-ef-radial-open", "1");
-        setPanelState(el ? { el, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
+        setPanelState(el ? { el, alreadyOpen, key: ++panelSeqRef.current } : { el: null, key: panelSeqRef.current });
       };
       // DSH appends the overlay or its populated DocumentPortal wrapper to body.
       // Keep this shallow so chat, Watch and slider updates stay off this path.
@@ -3705,7 +4319,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
       });
       observer.observe(document.body, { childList: true });
       const existing = document.querySelector(panelSelector);
-      if (existing) attach(existing);
+      if (existing) attach(existing, true);
       else setPanelState({ el: null, key: panelSeqRef.current });
       return () => {
         observer.disconnect();
@@ -3714,7 +4328,7 @@ function makeRadialSettingsBridge(React, ReactDOM, controller) {
     }, [active]);
 
     if (!active || !panelState.el?.isConnected) return null;
-    return h(SettingsSurface, { key: panelState.key, panel: panelState.el, cfg, busy, onWatchHomeChange });
+    return h(SettingsSurface, { key: panelState.key, panel: panelState.el, alreadyOpen: panelState.alreadyOpen, cfg, busy, onWatchHomeChange });
   }
 
   RadialSettingsBridge.displayName = "EndfieldRadialSettingsBridge";
@@ -3769,22 +4383,66 @@ function warmWatchTextures() {
   window.requestIdleCallback(next);
 }
 
+// The first settings frame used to request every navigation mask, texture
+// and numeric font at once. Decode only local, reusable artwork, in small
+// batches outside the click handler. Never preload user images here.
+function warmSettingsArt(rows) {
+  if (typeof window === "undefined" || !window.requestIdleCallback ||
+      typeof Image !== "function" || navigator.connection?.saveData) return;
+  const paths = [
+    "/endfield-theme/assets/img/login_btn_setting.png",
+    "/endfield-theme/assets/img/setting_btn_active.png",
+    "/endfield-theme/assets/img/deco_settings_bg_contour.png",
+    "/endfield-theme/assets/watch_sprites/close_btn_bg.png",
+    "/endfield-theme/assets/img/setting_deco_line.png",
+    "/endfield-theme/assets/img/deco_settings_texture02.png",
+    "/endfield-theme/assets/img/setting_btn_hover.png",
+    "/endfield-theme/assets/img/avatar_prts.png",
+    "/endfield-theme/assets/img/avatar_operator.png",
+    ...rows.map((row, index) => resolveSettingIconUrl(row.label, index)),
+  ].filter(url => !warmedImages.has(url));
+  if (!paths.length) return;
+  const batch = () => {
+    if (document.hidden || !document.body?.hasAttribute("data-ef-enabled")) return;
+    for (const url of paths.splice(0, 4)) {
+      if (warmedImages.has(url)) continue;
+      const image = new Image();
+      image.decoding = "async";
+      image.fetchPriority = "low";
+      image.src = url;
+      warmedImages.set(url, image);
+      image.decode?.().catch(() => warmedImages.delete(url));
+    }
+    if (paths.length) window.requestIdleCallback(batch, {timeout: 350});
+  };
+  window.requestIdleCallback(batch, {timeout: 220});
+  document.fonts?.load?.('700 14px "EF-Novecento"', '01').catch(() => {});
+}
+
+// Chromium can return a cached error page on force-cache, including after reopening WATCH.
+let watchSceneLoadFailed = false;
 function preloadWatchScene() {
   if (cachedWatchScene) return Promise.resolve(cachedWatchScene);
   if (watchScenePromise) return watchScenePromise;
   if (typeof fetch !== "function") return Promise.resolve(null);
-  watchScenePromise = fetch("/endfield-theme/assets/prefabs/watch-panel-pc.json", { cache: "force-cache" })
+  watchScenePromise = fetch("/endfield-theme/assets/prefabs/watch-panel-pc.json", {
+    cache: watchSceneLoadFailed ? "reload" : "default",
+  })
     .then((r) => (r.ok ? r.json() : null))
     .then((data) => {
       if (data && data.root) {
         cachedWatchScene = data;
         warmWatchTextures();
+        warmSettingsArt([]);
         preloadWatchPlanet();
       }
       return cachedWatchScene;
     })
     .catch(() => null)
-    .finally(() => { watchScenePromise = null; });
+    .finally(() => {
+      watchSceneLoadFailed = !cachedWatchScene;
+      watchScenePromise = null;
+    });
   return watchScenePromise;
 }
 
@@ -3870,26 +4528,80 @@ function makeWatchArc(scene) {
     pendingViewport = null;
   };
 
-  return { initialX, follow, cancel };
+  return { initialX, follow, cancel, sync(viewport) {
+    cancel();
+    pendingViewport = viewport;
+    rows = null;
+    flush();
+  } };
 }
 
 function makeWatchHubOverlay(React, controller) {
   const h = React.createElement;
-  const { UguiSceneViewport } = makeUguiRenderer(React);
+  const { UguiSceneViewport, WatchLabel } = makeUguiRenderer(React);
   const useWatchLayout = React.useLayoutEffect || React.useEffect;
+
+  // Leave the last decoded image in place until the next one can paint.
+  // Replacing a custom file never exposes the solid plate or a broken icon.
+  function WatchPicture({ src, fallback, className, containerRef }) {
+    const local = React.useRef(null);
+    const holder = containerRef || local;
+    useWatchLayout(() => {
+      const host = holder.current;
+      if (!host) return;
+      let live = true;
+      const image = new Image();
+      image.alt = "";
+      image.referrerPolicy = "no-referrer";
+      image.decoding = "async";
+      const load = async (url) => {
+        if (host.lastElementChild?.getAttribute("src") === url) return;
+        image.src = url;
+        try { await image.decode(); }
+        catch {
+          if (live && url !== fallback) return load(fallback);
+          return;
+        }
+        if (!live) return;
+        const old = host.lastElementChild;
+        host.appendChild(image);
+        const release = () => old?.remove();
+        if (!host.animate || controller.getConfig().motion === "reduced" || host.closest("[data-ef-parked]")) {
+          release();
+        } else {
+          const fade = image.animate([{opacity:0}, {opacity:1}], {duration:old ? 220 : 120, easing:"ease-out"});
+          fade.onfinish = fade.oncancel = release;
+        }
+      };
+      load(src || fallback);
+      return () => { live = false; };
+    }, [src, fallback, holder]);
+    return h("div", { className, ref:holder, "aria-hidden":true });
+  }
+
+  function WatchToast({ message }) {
+    const last = React.useRef("");
+    useWatchLayout(() => { if (message) last.current = message; }, [message]);
+    return h("div", {
+      className:"ef-wpc-toast", role:"status", "aria-hidden":!message,
+    }, h(WatchLabel, { value:message || last.current }));
+  }
 
   function LiveClock() {
     const [clock, setClock] = React.useState(() => formatClock());
+    const clockRef = React.useRef(null);
     React.useEffect(() => {
-      const id = window.setInterval(() => setClock(formatClock()), 1000);
+      const id = window.setInterval(() => {
+        if (!clockRef.current?.closest("[data-ef-parked]")) setClock(formatClock());
+      }, 1000);
       return () => window.clearInterval(id);
     }, []);
-    return h("span", { className: "ef-ugui-banner-clock" }, clock);
+    return h("span", { ref: clockRef, className: "ef-ugui-banner-clock" }, clock);
   }
 
   const WatchMap = makeWatchMap(React, LiveClock);
 
-  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection, hostPanel, cross, finishCross }) {
+  function WatchHubOverlay({ open, onClose, busy = false, sections, onSection, hostPanel, visible = true, cross, finishCross }) {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [mounted, setMounted] = React.useState(false);
     const [scene, setScene] = React.useState(() => cachedWatchScene);
@@ -3898,18 +4610,14 @@ function makeWatchHubOverlay(React, controller) {
     const [convoTitle, setConvoTitle] = React.useState("PRTS 枢纽终端");
     const [opName, setOpName] = React.useState("管理员");
     const [opAvatar, setOpAvatar] = React.useState("");
-    const [avatarFailed, setAvatarFailed] = React.useState(false);
     const [recentSessions, setRecentSessions] = React.useState([]);
     const mapRef = React.useRef(null);
     const stageRef = React.useRef(null);
     const backdropRef = React.useRef(null);
     const bgImgRef = React.useRef(null);
     const backdropAnimsRef = React.useRef([]);
-    const openRafRef = React.useRef(null);
-    const openDelayTimerRef = React.useRef(null);
     const closingRef = React.useRef(false);
     const stopAnimRef = React.useRef(null);
-    const closeTimerRef = React.useRef(null);
     const mountedRef = React.useRef(false);
     mountedRef.current = mounted;
 
@@ -3939,105 +4647,101 @@ function makeWatchHubOverlay(React, controller) {
 
     React.useEffect(() => controller.subscribe(setCfg), []);
 
-    const cancelBackdropAnims = React.useCallback(() => {
-      for (const a of backdropAnimsRef.current) {
-        try { a.cancel(); } catch {}
-      }
+    const exitClipRef = React.useRef(null);
+    const exitSurface = React.useRef(null);
+    const enteredRef = React.useRef(false);
+    const navigationRef = React.useRef(false);
+    const stopPlayback = React.useCallback(() => {
+      exitClipRef.current?.();
+      exitClipRef.current = null;
+      stopAnimRef.current?.();
+      stopAnimRef.current = null;
+      for (const a of backdropAnimsRef.current) a.cancel();
       backdropAnimsRef.current.length = 0;
     }, []);
 
-    const stopPlayback = React.useCallback(() => {
-      if (openRafRef.current !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(openRafRef.current);
-        openRafRef.current = null;
-      }
-      if (openDelayTimerRef.current !== null) {
-        window.clearTimeout(openDelayTimerRef.current);
-        openDelayTimerRef.current = null;
-      }
-      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-      const stop = stopAnimRef.current;
-      stopAnimRef.current = null;
-      if (stop) stop();
-      cancelBackdropAnims();
-    }, [cancelBackdropAnims]);
+    const reverseClose = React.useCallback(() => {
+      const layer = dialogRef.current;
+      if (!closingRef.current || !layer || navigationRef.current) return;
+      closingRef.current = false;
+      occupyWatchWorkspace(hostPanel || layer);
+      layer.inert = false;
+      layer.focus({ preventScroll: true });
+      if (!exitClipRef.current?.reverse?.()) exitClipRef.current?.();
+      exitClipRef.current = null;
+      const surface = exitSurface.current || layer;
+      exitSurface.current = null;
+      mixWatchLayer(surface, 1, controller.getConfig().motion === "reduced" ? 0 : 310, () => {
+        if (surface !== layer) surface.style.removeProperty("opacity");
+        else layer.setAttribute("data-ef-opaque", "");
+      });
+    }, [hostPanel]);
 
     const requestClose = React.useCallback((afterFn) => {
-      if (closingRef.current || !mountedRef.current) return;
+      const layer = dialogRef.current;
+      if (closingRef.current || !mountedRef.current || !layer) return;
+      const owner = hostPanel || layer;
+      const navigate = typeof afterFn === "function";
+      const still = controller.getConfig().motion === "reduced";
       closingRef.current = true;
-      stopPlayback();
+      navigationRef.current = navigate;
+      layer.removeAttribute("data-ef-opaque");
       controller.audio.play("close");
+      layer.inert = true;
+      // Keep the old conversation hidden until the host has received the
+      // navigation command. Ordinary exits instead reveal it on the same tick.
+      if (!navigate) releaseWatchWorkspace(owner);
       const finishClose = () => {
         if (!closingRef.current) return;
         closingRef.current = false;
-        if (closeTimerRef.current !== null) {
-          window.clearTimeout(closeTimerRef.current);
-          closeTimerRef.current = null;
-        }
-        // Hide the overlay synchronously BEFORE unmounting or clearing state,
-        // and never cancel fill:"forwards" watch_out WAAPI effects while still painted!
-        if (dialogRef.current) {
-          dialogRef.current.style.opacity = "0";
-          dialogRef.current.style.visibility = "hidden";
-          dialogRef.current.style.pointerEvents = "none";
-        }
         mountedRef.current = false;
+        const handoff = navigate ? {} : null;
+        if (handoff) {
+          watchWorkspaceOwner = handoff;
+          document.body?.setAttribute("data-ef-handoff", "1");
+        }
+        stopPlayback();
         setMounted(false);
         closeRef.current();
-        // Trigger the unobstructed 680ms workspace return animation AFTER Watch finishes closing.
-        if (typeof document !== "undefined") {
-          if (controller.getConfig().motion === "reduced" || typeof requestAnimationFrame !== "function") {
-            document.body?.removeAttribute("data-ef-surface-open");
-          } else {
-            requestAnimationFrame(() => document.body?.removeAttribute("data-ef-surface-open"));
-          }
-        }
         if (focusRef.current?.isConnected) focusRef.current.focus?.({ preventScroll: true });
         focusRef.current = null;
-        if (typeof afterFn === "function") afterFn();
+        if (handoff) {
+          // Backstop for a missing host action or a plugin disabled mid-hop.
+          setTimeout(() => releaseWatchWorkspace(handoff), 600);
+          afterFn();
+        }
       };
-      if (controller.getConfig().motion === "reduced" || !stageRef.current) {
-        finishClose();
-        return;
+      if (still || !layer.animate) { finishClose(); return; }
+      // Never reset the native entrance pose to frame zero on a fast Escape.
+      // The outer fade remains reversible even before the prefab has arrived.
+      if (enteredRef.current && stageRef.current) {
+        exitClipRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
+          baseline: "start", keepFinalStyle: true,
+        });
       }
-      const outMs = 320;
-      if (backdropRef.current?.animate) {
-        try {
-          backdropAnimsRef.current.push(
-            backdropRef.current.animate(
-              [{ opacity: 1 }, { opacity: 0 }],
-              { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-            ),
-          );
-        } catch {}
-      }
-      if (bgImgRef.current?.animate) {
-        try {
-          backdropAnimsRef.current.push(
-            bgImgRef.current.animate(
-              [{ transform: "scale(1) translateZ(0)" }, { transform: "scale(1.06) translateZ(0)" }],
-              { duration: outMs, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-            ),
-          );
-        } catch {}
-      }
-      closeTimerRef.current = window.setTimeout(finishClose, 420);
-      stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_out", {
-        baseline: "start", speed: 1, keepFinalStyle: true, onComplete: finishClose,
-      });
-    }, [stopPlayback, hostPanel]);
+      // Escape can arrive before the return from a section has finished.
+      // Fade the whole composite then, or the settings grid underneath the
+      // still-translucent Watch would flash for one frame at teardown.
+      const composite = hostPanel?.hasAttribute("data-ef-mixing")
+        ? hostPanel.closest(".AnXs9G_overlay") : null;
+      exitSurface.current = composite || layer;
+      mixWatchLayer(exitSurface.current, 0, 340, finishClose);
+    }, [hostPanel, stopPlayback]);
 
-    // Keep the external toggle, the in-scene close buttons and rapid reopens
-    // on one state machine. Changing settings must not re-open the overlay.
+    // Keep external toggles, in-scene buttons and rapid reopen on one state
+    // machine. Changing a preference must not restart the scene.
     useWatchLayout(() => {
       if (!open || !cfg.enabled) {
         if (mountedRef.current) requestClose();
         return;
       }
-      stopPlayback();
-      closingRef.current = false;
-      if (!mountedRef.current && !onSection) focusRef.current = document.activeElement;
+      if (mountedRef.current) {
+        reverseClose();
+        return;
+      }
+      enteredRef.current = false;
+      navigationRef.current = false;
+      if (!onSection) focusRef.current = document.activeElement;
       setMounted(true);
       setPanels(readSidebarPanels());
       setRecentSessions(readWatchSessions(controller.getWatchServices()));
@@ -4045,16 +4749,19 @@ function makeWatchHubOverlay(React, controller) {
       const prof = readOperatorProfile();
       setOpName(prof.name);
       setOpAvatar(prof.avatarUrl);
-      setAvatarFailed(false);
       setPage(0);
       controller.audio.play("open");
+    }, [open, cfg.enabled, requestClose, reverseClose]);
+
+    useWatchLayout(() => {
+      if (!mounted || !visible) return;
       const onKey = (e) => {
-        if (dialogRef.current?.inert) return;
+        if (e.defaultPrevented || e.isComposing) return;
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           requestClose();
-        } else if (e.key === "Tab" && dialogRef.current) {
+        } else if (e.key === "Tab" && dialogRef.current && !dialogRef.current.inert) {
           const targets = dialogRef.current.querySelectorAll('button:not([disabled]), [role="button"][tabindex="0"]');
           if (!targets.length) { e.preventDefault(); return; }
           const first = targets[0], last = targets[targets.length - 1];
@@ -4068,7 +4775,7 @@ function makeWatchHubOverlay(React, controller) {
       };
       window.addEventListener("keydown", onKey, true);
       return () => window.removeEventListener("keydown", onKey, true);
-    }, [open, cfg.enabled, requestClose, stopPlayback]);
+    }, [mounted, visible, requestClose]);
 
     React.useEffect(() => {
       if (!open || !cfg.enabled || scene) return;
@@ -4082,177 +4789,176 @@ function makeWatchHubOverlay(React, controller) {
       return () => { cancelled = true; };
     }, [open, cfg.enabled, scene, retry]);
 
-    useWatchLayout(() => {
-      const dialog = dialogRef.current;
-      if (!mounted || !dialog) return;
-      dialog.focus({ preventScroll: true });
-      const close = () => requestClose();
-      dialog.addEventListener("ef-request-close", close);
-      return () => dialog.removeEventListener("ef-request-close", close);
-    }, [mounted, requestClose]);
+    const parked = !visible && !cross;
+    const parkedRef = React.useRef(parked);
+    parkedRef.current = parked;
 
-    // Stagger conversation slow-fade (200ms lead-in) before crisp 1.0x watch_in01
-    // so the previous screen visibly disappears before Watch expands.
-    useWatchLayout(() => {
-      if (!mounted || !open || !scene || !stageRef.current || closingRef.current) return;
-      const dialog = dialogRef.current;
-      if (dialog) {
-        dialog.style.visibility = "";
-        dialog.style.pointerEvents = "";
-      }
-      if (prefersStill) {
-        if (dialog) dialog.style.opacity = "1";
-        if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
-        return;
-      }
-      if (dialog) dialog.style.opacity = "0";
-      if (typeof document !== "undefined") document.body?.setAttribute("data-ef-surface-open", "1");
-      const fromSettings = !!hostPanel?.hasAttribute("data-ef-from-settings");
-      if (fromSettings) hostPanel.removeAttribute("data-ef-from-settings");
-      let active = true;
-      const launch = () => {
-        openRafRef.current = null;
-        if (!active || closingRef.current || !stageRef.current) return;
-        if (dialog) dialog.style.opacity = "1";
-        cancelBackdropAnims();
-        if (!fromSettings && backdropRef.current?.animate) {
-          try {
-            backdropAnimsRef.current.push(
-              backdropRef.current.animate(
-                [{ opacity: 0 }, { opacity: 1 }],
-                { duration: 420, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
-              ),
-            );
-          } catch {}
-        }
-        if (!fromSettings && bgImgRef.current?.animate) {
-          try {
-            backdropAnimsRef.current.push(
-              bgImgRef.current.animate(
-                [{ opacity: 0.12, transform: "scale(1.06) translateZ(0)" }, { opacity: 1, transform: "scale(1) translateZ(0)" }],
-                { duration: 520, easing: "cubic-bezier(0.16, 0.88, 0.24, 1)", fill: "both" },
-              ),
-            );
-          } catch {}
-        }
-        mapRef.current?.deploy();
-        stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_in01", {
-          baseline: "end",
-          speed: 1.0,
-          onComplete: () => {
-            if (!active || closingRef.current || !stageRef.current) return;
-            stopAnimRef.current = controller.anim.playClip(stageRef.current, "watch_loop", {
-              loop: true, baseline: "start",
-            });
-          },
-        });
-      };
-      const scheduleLaunch = () => {
-        openDelayTimerRef.current = null;
-        if (!active || closingRef.current) return;
-        openRafRef.current = typeof requestAnimationFrame === "function" ? requestAnimationFrame(launch) : (launch(), null);
-      };
-      if (fromSettings) {
-        scheduleLaunch();
-      } else {
-        openDelayTimerRef.current = window.setTimeout(scheduleLaunch, 200);
-      }
-      return () => {
-        active = false;
-        if (!closingRef.current) stopPlayback();
-      };
-    }, [mounted, open, scene, prefersStill, hostPanel, stopPlayback, cancelBackdropAnims]);
-
-    useWatchLayout(() => () => {
-      closingRef.current = false;
-      stopPlayback();
-      if (!hostPanel && typeof document !== "undefined") document.body?.removeAttribute("data-ef-surface-open");
-    }, [stopPlayback, hostPanel]);
-
-    const interrupted = React.useRef(null);
     useWatchLayout(() => {
       const layer = dialogRef.current;
-      if (!cross || !mounted || !layer || (!scene && !loadFailed)) return;
-      const incoming = cross === "watch";
-      layer.inert = !incoming;
-      if (prefersStill || !layer.animate) {
-        layer.style.opacity = incoming ? "1" : "0";
-        finishCross();
+      if (!mounted || !layer) return;
+      const owner = hostPanel || layer;
+      occupyWatchWorkspace(owner);
+      const close = () => closingRef.current ? reverseClose() : requestClose();
+      layer.addEventListener("ef-request-close", close);
+      return () => {
+        layer.removeEventListener("ef-request-close", close);
+        watchFades.get(layer)?.();
+        releaseWatchWorkspace(owner);
+        closingRef.current = false;
+        stopPlayback();
+      };
+    }, [mounted, hostPanel, requestClose, reverseClose, stopPlayback]);
+
+    // One alpha envelope for cold open, Watch <-> settings and interruption.
+    // The settings plate sits below it; fading both layers would produce a dip.
+    useWatchLayout(() => {
+      const layer = dialogRef.current;
+      if (!mounted || !layer || closingRef.current) return;
+      const cameFromSettings = layer.hasAttribute("data-ef-parked");
+      layer.inert = !visible;
+      if (visible) {
+        layer.removeAttribute("data-ef-parked");
+        layer.style.visibility = "";
+        if (cameFromSettings) {
+          mapRef.current?.suspend(false);
+          stopAnimRef.current?.resume?.();
+        }
+        layer.focus({ preventScroll: true });
+      }
+      const duration = prefersStill ? 0 : (visible ? 330 : 300);
+      mixWatchLayer(layer, visible ? 1 : 0, duration, () => {
+        layer.toggleAttribute("data-ef-opaque", visible);
+        if (!visible) {
+          layer.setAttribute("data-ef-parked", "");
+          layer.style.visibility = "hidden";
+          mapRef.current?.suspend(true);
+          stopAnimRef.current?.pause?.();
+        }
+        finishCross?.();
+      }, 0);
+    }, [mounted, visible, prefersStill, finishCross]);
+
+    useWatchLayout(() => {
+      if (!mounted || !scene || !stageRef.current || closingRef.current) return;
+      const stage = stageRef.current;
+      if (prefersStill) {
+        enteredRef.current = true;
         return;
       }
-      // Composite the outgoing frame once. Leave the workspace and the
-      // settings entrance clip running independently underneath it.
-      const paused = incoming ? [] : (stageRef.current?.getAnimations?.({subtree:true}) || [])
-        .filter(a => a.playState === "running" && a.effect?.getTiming().iterations === Infinity);
-      for (const anim of paused) anim.pause();
-      if (!incoming) mapRef.current?.suspend(true);
-      if (incoming) layer.focus({preventScroll:true});
-      const from = interrupted.current ?? (incoming ? 0 : 1);
-      interrupted.current = null;
-      const to = incoming ? 1 : 0;
-      const fade = layer.animate([{opacity:from}, {opacity:to}], {
-        duration: Math.max(90, Math.abs(to-from)*(incoming ? 260 : 220)),
-        easing: "cubic-bezier(.3,0,.22,1)", fill:"both",
-      });
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        layer.style.opacity = String(to);
-        finishCross();
+      let active = true;
+      const startLoop = () => {
+        if (!active || !stage.isConnected) return;
+        enteredRef.current = true;
+        stopAnimRef.current = controller.anim.playClip(stage, "watch_loop", {
+          loop: true, baseline: "start",
+        });
+        if (parkedRef.current) stopAnimRef.current?.pause?.();
       };
-      fade.onfinish = finish;
-      const fallback = setTimeout(finish, 390);
-      return () => {
-        clearTimeout(fallback);
-        if (!done) {
-          interrupted.current = Number(getComputedStyle(layer).opacity);
-          for (const anim of paused) if (anim.playState === "paused") anim.play();
-          if (!incoming) mapRef.current?.suspend(false);
+      if (enteredRef.current) startLoop();
+      else {
+        if (bgImgRef.current?.animate) {
+          backdropAnimsRef.current.push(bgImgRef.current.animate(
+            [{ transform: "scale(1.045)" }, { transform: "scale(1)" }],
+            { duration: 480, easing: "cubic-bezier(.16,.88,.24,1)" },
+          ));
         }
-        fade.onfinish = null;
-        fade.cancel();
-        layer.inert = false;
+        mapRef.current?.deploy();
+        const stop = controller.anim.playClip(stage, "watch_in01", { baseline: "end", onComplete: startLoop });
+        if (!enteredRef.current) stopAnimRef.current = stop;
+      }
+      if (parkedRef.current) mapRef.current?.suspend(true);
+      return () => {
+        active = false;
+        stopPlayback();
       };
-    }, [cross, finishCross, mounted, scene, loadFailed, prefersStill]);
+    }, [mounted, scene, prefersStill, stopPlayback]);
 
-    const prevViewRef = React.useRef(null);
+    const loadingRef = React.useRef(null);
+    const [showLoading, setShowLoading] = React.useState(!scene);
     useWatchLayout(() => {
-      const scroll = stageRef.current?.querySelector(".ef-ugui-scroll");
-      const viewKey = rightMode + ":" + page;
-      const changed = prevViewRef.current !== null && prevViewRef.current !== viewKey;
-      prevViewRef.current = viewKey;
-      if (!scroll) return;
-      scroll.scrollTop = 0;
-      if (!changed || prefersStill || !scroll.animate) return;
-      const effect = scroll.animate([{ opacity: .4, translate: "10px 0" }, { opacity: 1, translate: "0 0" }],
-        { duration: 165, easing: "cubic-bezier(.2,.75,.25,1)" });
-      return () => effect.cancel();
-    }, [rightMode, page, prefersStill]);
+      const loading = loadingRef.current;
+      if (!loading || !mounted) return;
+      loading.inert = !!scene;
+      return mixWatchLayer(loading, scene ? 0 : 1, prefersStill ? 0 : 180, () => {
+        if (scene) setShowLoading(false);
+      }, 0);
+    }, [mounted, scene, prefersStill]);
 
-    const selectRightMode = React.useCallback((nextMode) => {
-      setPage(0);
-      setRightMode(nextMode);
+    // Never rebind a visible tile to its new action mid-frame. Hide the
+    // old view, restore the destination's saved arc offscreen, then reveal.
+    const panelMotion = React.useRef({ positions:new Map(), effect:null, target:null });
+    const selectRightMode = React.useCallback((mode, nextPage = 0) => {
+      const flow = panelMotion.current;
+      const scroll = stageRef.current?.querySelector(".ef-ugui-scroll");
+      const from = rightMode + ":" + page;
+      const to = mode + ":" + nextPage;
+      if (flow.target === to || (!flow.target && from === to)) return;
+      if (scroll) flow.positions.set(from, scroll.scrollTop);
+      const commit = () => {
+        if (flow.target !== to) return;
+        flow.target = null;
+        setRightMode(mode);
+        setPage(nextPage);
+      };
+      flow.target = to;
+      const interrupted = flow.effect && scroll ? getComputedStyle(scroll) : null;
+      const start = {opacity:interrupted?.opacity || "1", translate:interrupted?.translate || "none"};
+      flow.effect?.cancel();
+      flow.effect = null;
+      if (!scroll?.animate || prefersStill) { commit(); return; }
+      if (from === to) {
+        flow.target = null;
+        flow.effect = scroll.animate([start, {opacity:1, translate:"none"}], {duration:125, easing:"ease-out"});
+        const resume = flow.effect;
+        resume.onfinish = () => { if (flow.effect === resume) flow.effect = null; };
+        return;
+      }
+      const out = scroll.animate([start, {opacity:0, translate:mode === "panels" ? "10px 0" : "-10px 0"}],
+        {duration:84, easing:"ease-in", fill:"forwards"});
+      flow.effect = out;
+      out.onfinish = () => { if (flow.effect === out) commit(); };
+    }, [rightMode, page, prefersStill]);
+    useWatchLayout(() => {
+      const flow = panelMotion.current;
+      const scroll = stageRef.current?.querySelector(".ef-ugui-scroll");
+      const key = rightMode + ":" + page;
+      const changed = flow.key && flow.key !== key;
+      flow.key = key;
+      flow.target = null;
+      flow.effect?.cancel();
+      flow.effect = null;
+      if (!scroll || !changed) return;
+      scroll.scrollTop = flow.positions.get(key) || 0;
+      arc?.sync(scroll);
+      if (prefersStill || !scroll.animate) return;
+      const incoming = scroll.animate([
+        { opacity:0, translate:rightMode === "panels" ? "-12px 0" : "12px 0" },
+        { opacity:1, translate:"none" },
+      ], { duration:165, easing:"cubic-bezier(.2,.75,.25,1)" });
+      flow.effect = incoming;
+      incoming.onfinish = () => { if (flow.effect === incoming) flow.effect = null; };
+    }, [rightMode, page, prefersStill, mounted, scene]);
+    useWatchLayout(() => () => {
+      const flow = panelMotion.current;
+      flow.effect?.cancel();
+      flow.effect = flow.target = null;
     }, []);
 
     const runAfterClose = React.useCallback((fn) => {
       if (typeof fn !== "function") return;
-      if (typeof requestAnimationFrame !== "function") {
-        window.setTimeout(fn, 16);
-        return;
-      }
+      const ticket = watchWorkspaceOwner;
+      const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : cb => setTimeout(cb, 16);
       let tries = 0;
-      const waitModalGone = () => {
-        const stillThere = typeof document !== "undefined" && !!document.querySelector(".AnXs9G_overlay");
-        if (stillThere && tries < 12) {
-          tries++;
-          requestAnimationFrame(waitModalGone);
-          return;
+      const handOver = () => {
+        if (hostPanel?.isConnected && ++tries < 12) { raf(handOver); return; }
+        try { fn(); }
+        finally {
+          // Let React commit the target session before its first visible frame.
+          raf(() => raf(() => releaseWatchWorkspace(ticket)));
         }
-        requestAnimationFrame(() => fn());
       };
-      requestAnimationFrame(waitModalGone);
-    }, []);
+      raf(handOver);
+    }, [hostPanel]);
 
     const navigateSession = React.useCallback((site) => {
       if (closingRef.current) return;
@@ -4378,19 +5084,23 @@ function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/TopLeftBtnNode": { zIndex: 6 },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1": {
           label: cfg.sfxEnabled ? "关闭界面音效" : "打开界面音效",
+          className: "ef-watch-state",
           styleOverride: { opacity: cfg.sfxEnabled ? 1 : 0.65 },
           onClick: toggleSfx,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1/btn_1Node/btn/Shadow": {
-          spriteUrl: cfg.sfxEnabled ? "/endfield-theme/assets/img/audio_normal.png" : "/endfield-theme/assets/img/audio_mute.png",
+          spriteUrl: "/endfield-theme/assets/img/audio_normal.png",
+          alternateSprite: "/endfield-theme/assets/img/audio_mute.png", alternateActive: !cfg.sfxEnabled,
           preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn1/btn_1Node/btn/Icon": {
-          spriteUrl: cfg.sfxEnabled ? "/endfield-theme/assets/img/audio_normal.png" : "/endfield-theme/assets/img/audio_mute.png",
+          spriteUrl: "/endfield-theme/assets/img/audio_normal.png",
+          alternateSprite: "/endfield-theme/assets/img/audio_mute.png", alternateActive: !cfg.sfxEnabled,
           preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/TopLeftBtnNode/TopLeftBtn3": {
           label: "动态效果 · " + (cfg.motion === "extreme" ? "完整" : cfg.motion === "standard" ? "标准" : "精简"),
+          className: "ef-watch-state",
           styleOverride: { opacity: cfg.motion === "reduced" ? 0.45 : cfg.motion === "standard" ? 0.78 : 1 },
           onClick: cycleMotion,
         },
@@ -4438,7 +5148,7 @@ function makeWatchHubOverlay(React, controller) {
           preserveAspect: true,
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode/GachaBtnShadow/Btn/Text": {
-          textOverride: "配色·" + (PRESET_LABEL[cfg.preset] || "自动"),
+          animateLabel: true, textOverride: "配色·" + (PRESET_LABEL[cfg.preset] || "自动"),
         },
         "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode": {
           label: "插件市场",
@@ -4501,12 +5211,10 @@ function makeWatchHubOverlay(React, controller) {
               alt: "", className: "ef-ugui-op-bg",
             }),
             h("div", { className: "ef-ugui-op-avatar" },
-              h("img", {
-                src: (!avatarFailed && (cfg.customAvatar || opAvatar)) || "/endfield-theme/assets/img/avatar_operator.png",
-                alt: "",
+              h(WatchPicture, {
+                src: cfg.customAvatar || opAvatar,
+                fallback: "/endfield-theme/assets/img/avatar_operator.png",
                 className: "ef-ugui-op-portrait",
-                referrerPolicy: "no-referrer",
-                onError: () => setAvatarFailed(true),
               }),
             ),
             h("div", { className: "ef-ugui-op-meta" },
@@ -4514,7 +5222,7 @@ function makeWatchHubOverlay(React, controller) {
               h("div", { className: "ef-ugui-op-row" },
                 h("span", { className: "ef-ugui-op-name" }, opName),
               ),
-              h("div", { className: "ef-ugui-op-status" }, busy ? "任务执行中" : "终端在线"),
+              h("div", { className: "ef-ugui-op-status" }, h(WatchLabel, {value:busy ? "任务执行中" : "终端在线"})),
             ),
           ),
         },
@@ -4548,7 +5256,7 @@ function makeWatchHubOverlay(React, controller) {
                     }, "暂无近期会话"),
                   ])),
             ),
-            h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle },
+            h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle, "data-mode": rightMode, "data-paged": pageCount > 1 },
               ...["panels", "settings"].map((mode) => h("button", {
                 key: mode, type: "button", "aria-pressed": rightMode === mode,
                 className: rightMode === mode ? "ef-ugui-btab active" : "ef-ugui-btab",
@@ -4558,15 +5266,15 @@ function makeWatchHubOverlay(React, controller) {
                   selectRightMode(mode);
                 },
               }, mode === "panels" ? "功能面板" : "设置分区")),
-              pageCount > 1 && h("button", {
-                type: "button", className: "ef-ugui-btab ef-ugui-next",
+              h("button", {
+                type: "button", className: "ef-ugui-btab ef-ugui-next", disabled: pageCount <= 1, "aria-hidden": pageCount <= 1,
                 "aria-label": "下一页",
                 onClick: (e) => {
                   e.stopPropagation();
                   controller.audio.play("click");
-                  setPage((currentPage + 1) % pageCount);
+                  selectRightMode(rightMode, (currentPage + 1) % pageCount);
                 },
-              }, (currentPage + 1) + " / " + pageCount),
+              }, h(WatchLabel, {value:(currentPage + 1) + " / " + pageCount})),
             ),
           ),
         },
@@ -4663,7 +5371,7 @@ function makeWatchHubOverlay(React, controller) {
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
     }, [scene, sections, panels, recentSessions, navigateSession, convoTitle, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
-        cfg.customAvatar, opName, opAvatar, avatarFailed, busy, arc,
+        cfg.customAvatar, opName, opAvatar, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, toggleSfx, showToast, selectRightMode]);
 
     if (!mounted || !cfg.enabled) return null;
@@ -4675,23 +5383,28 @@ function makeWatchHubOverlay(React, controller) {
       },
     },
       h("div", { className: "ef-wpc-backdrop-layer", ref: backdropRef, "aria-hidden": true },
-        h("img", {
-          ref: bgImgRef,
-          className: "ef-wpc-bg",
-          src: cfg.customWatchBg || "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
-          alt: "",
-          decoding: "async",
+        h(WatchPicture, {
+          containerRef: bgImgRef, className: "ef-wpc-bg",
+          src: cfg.customWatchBg, fallback: "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
         }),
         h("div", { className: "ef-wpc-vignette" }),
       ),
-      toast && h("div", { className: "ef-wpc-toast", role: "status" }, toast),
-      scene
-      ? h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef })
-      : h("div", { className: "ef-ugui-loading", role: "status" },
-          loadFailed ? "终端资源加载失败" : "正在连接终端…",
-          loadFailed && h("button", { type: "button", onClick: () => setRetry((v) => v + 1) }, "重试"),
-          h("button", { type: "button", onClick: () => requestClose() }, "关闭"),
-        ),
+      h(WatchToast, {message:toast}),
+      scene && h(UguiSceneViewport, { scene, bindings, forceActivePaths, hidePaths, audio: controller.audio, stageRef }),
+      showLoading && h("div", {
+        ref: loadingRef, className: "ef-ugui-loading", role: "status",
+        style: { position: "absolute", inset: 0, zIndex: 1 },
+      },
+        h("span", { style: { display: "grid" } },
+          ...["正在连接终端…", "终端资源加载失败"].map((message, i) => h("span", {
+            key: message, "aria-hidden": !!i !== loadFailed,
+            style: { gridArea: "1 / 1", opacity: !!i === loadFailed ? 1 : 0, transition: prefersStill ? "none" : "opacity 150ms" },
+          }, message))),
+        h("button", { type: "button", disabled: !loadFailed,
+          style: { opacity: loadFailed ? 1 : 0, transition: prefersStill ? "none" : "opacity 150ms" },
+          onClick: () => setRetry((v) => v + 1) }, "重试"),
+        h("button", { type: "button", onClick: () => requestClose() }, "关闭"),
+      ),
     );
   }
 
@@ -4704,6 +5417,7 @@ function makeWatchHubOverlay(React, controller) {
 // Track only changed branches. A streamed text node needs no selector queries,
 // and a detached subtree can be retired by testing the small set of live markers.
 function observeShellActivity(controller, setBusy, reduced) {
+  const popupFx = reduced ? null : makePopupMotion();
   const streams = new Set(document.querySelectorAll("[data-streaming]"));
   const approvals = new Set(document.querySelectorAll("[data-approval-key]"));
   let busy = streams.size > 0;
@@ -4715,14 +5429,17 @@ function observeShellActivity(controller, setBusy, reduced) {
   const visit = (node) => {
     if (node.hasAttribute("data-streaming")) streams.add(node);
     if (node.hasAttribute("data-approval-key")) approvals.add(node);
-    if (!node.matches(popup) || node.closest(".ef-hud-root,[data-shortcut-modal]")) return;
+    if (!node.matches(popup) || node.closest(".ef-hud-root,.ef-wpc-overlay,[data-ef-popup-tail]") ||
+        node.matches('[data-shortcut-modal="settings"]')) return;
+    popupFx?.show(node);
+    if (node.closest("[data-shortcut-modal]") && !node.matches('[role="menu"],[role="listbox"]')) return;
     controller.audio.play("open");
     if (!reduced && node.matches('[role="dialog"]') && !node.classList.contains("ef-wpc-overlay")) {
       controller.anim.playClip(node, "loginalertdialog_in", { baseline: "end" });
     }
   };
   const obs = new MutationObserver((changes) => {
-    let changed = false;
+    let changed = false, retired = false;
     for (const m of changes) {
       if (m.type === "attributes") {
         const items = m.attributeName === "data-streaming" ? streams : approvals;
@@ -4731,16 +5448,20 @@ function observeShellActivity(controller, setBusy, reduced) {
         changed = true;
         continue;
       }
-      if (m.removedNodes.length && (streams.size || approvals.size)) changed = true;
+      if (m.removedNodes.length) {
+        if (streams.size || approvals.size) changed = true;
+        if (popupFx?.size) retired = true;
+      }
       for (const node of m.addedNodes) {
         if (node.nodeType !== 1 || !node.isConnected ||
-            node.matches(".ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
+            node.matches("[data-ef-popup-tail],.ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
         if (node.matches(markers)) { visit(node); changed = true; }
         if (node.childElementCount && !node.closest(".ef-hud-root,[data-lexical-editor]")) {
           for (const child of node.querySelectorAll(markers)) { visit(child); changed = true; }
         }
       }
     }
+    if (retired) popupFx.retire();
     if (!changed) return;
     for (const list of [streams, approvals]) for (const node of list) if (!node.isConnected) list.delete(node);
     if (approvals.size && !waiting) controller.audio.play("alert");
@@ -4761,7 +5482,7 @@ function observeShellActivity(controller, setBusy, reduced) {
   });
   obs.observe(document.body, { childList: true, subtree: true, attributes: true,
     attributeFilter: ["data-streaming", "data-approval-key"] });
-  return () => { obs.disconnect(); clearTimeout(settleTimer); };
+  return () => { obs.disconnect(); popupFx?.dispose(); clearTimeout(settleTimer); };
 }
 
 function bindShellFeedback(controller, ripple, sound, reduced) {
@@ -4775,6 +5496,7 @@ function bindShellFeedback(controller, ripple, sound, reduced) {
   if (ripple && !reduced) listen("pointerdown", (event) => {
     const target = pick(event);
     if (event.button !== 0 || !target || event.clientY < 36 || target.closest(".ef-boot-overlay")) return;
+    if (bursts.size >= 5) return;
     const fx = document.createElement("img");
     fx.className = "ef-click-burst";
     fx.alt = "";
@@ -4784,11 +5506,6 @@ function bindShellFeedback(controller, ripple, sound, reduced) {
     const remove = () => { fx.remove(); bursts.delete(fx); };
     fx.addEventListener("animationend", remove, { once: true });
     fx.addEventListener("animationcancel", remove, { once: true });
-    if (bursts.size >= 4) {
-      const old = bursts.values().next().value;
-      old.remove();
-      bursts.delete(old);
-    }
     bursts.add(fx);
     document.body.appendChild(fx);
   });
@@ -4836,14 +5553,14 @@ function makeHudOverlay(React, ReactDOM, controller) {
     return h("time", { className: "ef-hud-clock" }, time);
   }
 
-  function Boot({ done }) {
+  function Boot({ done, plate }) {
     const ref = React.useRef(null);
     const spinner = React.useRef(null);
     React.useEffect(() => {
       controller.audio.play("boot");
       const deco = controller.anim.playClip(ref.current, "commondecoline_in", { baseline: "end" });
       const spin = controller.anim.playClip(spinner.current, "loadingicon_loop", { loop: true, baseline: "start" });
-      const timer = window.setTimeout(done, 1460);
+      const timer = window.setTimeout(done, 1250);
       window.addEventListener("keydown", done, true);
       return () => {
         window.removeEventListener("keydown", done, true);
@@ -4852,7 +5569,7 @@ function makeHudOverlay(React, ReactDOM, controller) {
         spin();
       };
     }, [done]);
-    return h("button", { className: "ef-boot-overlay", type: "button", onClick: done, "aria-label": "跳过开场" },
+    return h("button", { className: "ef-boot-overlay", ref: plate, type: "button", onClick: done, "aria-label": "跳过开场" },
       h("span", { className: "ef-boot-box", ref },
         h("img", { src: "/endfield-theme/assets/img/login_endfield_logo.png", alt: "终末地工业", className: "ef-boot-logo", "data-ef-node": "Ring1" }),
         h("img", { src: "/endfield-theme/assets/img/login_deco_line02.png", alt: "", className: "ef-boot-line", "data-ef-node": "LineLongAnim" }),
@@ -4869,7 +5586,35 @@ function makeHudOverlay(React, ReactDOM, controller) {
     const [watchHomeOpen, setWatchHomeOpen] = React.useState(false);
     const reduced = cfg.motion === "reduced";
     const close = React.useCallback(() => setOpen(false), []);
-    const done = React.useCallback(() => { controller.markBootDone(); setBoot(false); }, []);
+    const plate = React.useRef(null);
+    const exit = React.useRef(null);
+    const done = React.useCallback(() => {
+      controller.markBootDone();
+      const el = plate.current;
+      if (!el?.animate || controller.getConfig().motion === "reduced" || !controller.getConfig().enabled) {
+        exit.current?.cancel();
+        exit.current = null;
+        setBoot(false);
+        return;
+      }
+      if (exit.current) return;
+      el.style.pointerEvents = "none";
+      const fade = exit.current = el.animate([{ opacity: getComputedStyle(el).opacity }, {opacity: 0}],
+        { duration: 160, easing: "ease-out", fill: "forwards" });
+      fade.onfinish = fade.oncancel = () => {
+        if (exit.current !== fade) return;
+        exit.current = null;
+        setBoot(false);
+      };
+    }, []);
+    React.useEffect(() => () => {
+      const previous = exit.current;
+      exit.current = null;
+      previous?.cancel();
+    }, []);
+    React.useEffect(() => {
+      if (cfg.enabled && !reduced) return bindConversationMotion();
+    }, [cfg.enabled, reduced]);
 
     React.useEffect(() => controller.subscribe(setCfg), []);
     React.useEffect(() => controller.onReplayBoot(() => {
@@ -4921,7 +5666,7 @@ function makeHudOverlay(React, ReactDOM, controller) {
           onClick: () => controller.toggleWatchHub(), title: "终末地菜单  Alt + W", "aria-keyshortcuts": "Alt+W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }), "WATCH"),
         h("span", { className: "ef-hud-dot", "data-busy": busy ? "1" : "0", title: busy ? "生成中" : "就绪" }), h(Clock)),
-      boot && !reduced && (ReactDOM?.createPortal ? ReactDOM.createPortal(h(Boot, { done }), document.body) : h(Boot, { done })),
+      boot && !reduced && (ReactDOM?.createPortal ? ReactDOM.createPortal(h(Boot, { done, plate }), document.body) : h(Boot, { done, plate })),
       ReactDOM?.createPortal
         ? ReactDOM.createPortal(h(WatchHubOverlay, { open, onClose: close, busy }), document.body)
         : h(WatchHubOverlay, { open, onClose: close, busy }),
@@ -5026,6 +5771,49 @@ function makeSettingsPanel(React, controller, t) {
     );
   }
 
+  // Retain the last painted preview until the newly requested file is ready.
+  // Image nodes are keyed by URL so rapid replacements discard stale loads.
+  function MediaPreview({ src, fallback, avatar }) {
+    const [shown, setShown] = React.useState(fallback);
+    const slotRef = React.useRef(null);
+    const [onscreen, setOnscreen] = React.useState(typeof IntersectionObserver !== "function");
+    React.useEffect(() => {
+      if (onscreen || !slotRef.current) return;
+      const io = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        io.disconnect();
+        setOnscreen(true);
+      }, { rootMargin: "96px" });
+      io.observe(slotRef.current);
+      return () => io.disconnect();
+    }, [onscreen]);
+    const [failed, setFailed] = React.useState(null);
+    const next = failed === src ? fallback : src;
+    const reveal = event => {
+      const img = event.currentTarget;
+      const ready = () => {
+        if (!img.isConnected) return;
+        if (!img.animate || controller.getConfig().motion === "reduced") {
+          setShown(next);
+          return;
+        }
+        const fade = img.animate([{ opacity: 0 }, { opacity: 1 }],
+          { duration: 200, easing: "ease-out", fill: "both" });
+        fade.onfinish = () => {
+          if (img.isConnected) setShown(next);
+          img.style.opacity = "1";
+          fade.cancel();
+        };
+      };
+      if (img.decode) img.decode().then(ready, ready);
+      else ready();
+    };
+    return h("span", { ref:slotRef, className: "ef-pref-thumb" + (avatar ? " ef-pref-thumb-avatar" : "") },
+      onscreen && h("img", { key: shown, src: shown, alt: "", decoding: "async", loading:"lazy", fetchPriority:"low" }),
+      onscreen && next !== shown && h("img", { key: next, src: next, alt: "", decoding: "async",
+        style: { opacity: 0 }, onLoad: reveal, onError: () => setFailed(src) }));
+  }
+
   function MediaPicker({ slot, field, value, defaultPreview, isAvatar }) {
     const inputRef = React.useRef(null);
     const [busy, setBusy] = React.useState(false);
@@ -5052,11 +5840,7 @@ function makeSettingsPanel(React, controller, t) {
         h("span", null, t(field)),
         h("small", null, err ? `${t("uploadFailed")}: ${err}` : t(field + "Desc"))),
       h("div", { className: "ef-pref-controls" },
-        h("img", {
-          src: previewSrc,
-          alt: "",
-          className: isAvatar ? "ef-pref-thumb ef-pref-thumb-avatar" : "ef-pref-thumb",
-        }),
+        h(MediaPreview, { src: previewSrc, fallback: defaultPreview, avatar: isAvatar }),
         h("input", {
           ref: inputRef,
           type: "file",
@@ -5120,13 +5904,15 @@ function makeSettingsPanel(React, controller, t) {
     const action = (name, onClick, disabled = false) =>
       h("button", { type: "button", className: "ef-pref-action", onClick, disabled }, t(name));
     const toggle = (field, description, extra) =>
-      row(field, h("div", { className: "ef-pref-switch", role: "group", "aria-label": t(field) },
+      row(field, h("div", { className: "ef-pref-switch", role: "group", "aria-label": t(field),
+        style: { "--ef-pick": cfg[field] ? 1 : 0, "--ef-n": 2 } },
         ...[false, true].map((state) => h("button", {
-          type: "button", key: String(state), "aria-pressed": cfg[field] === state,
+          type: "button", key: String(state), "aria-pressed": Boolean(cfg[field]) === state,
           onClick: () => save(field, state),
         }, t(state ? "on" : "off")))), description, extra);
     const choices = (field, options) =>
-      row(field, h("div", { className: "ef-pref-options", role: "group", "aria-label": t(field) },
+      row(field, h("div", { className: "ef-pref-options", role: "group", "aria-label": t(field),
+        style: { "--ef-pick": Math.max(0, options.indexOf(cfg[field])), "--ef-n": options.length } },
         ...options.map((option) => h("button", {
           type: "button", key: option, "aria-pressed": cfg[field] === option,
           onClick: () => save(field, option),
@@ -5224,7 +6010,7 @@ function makeLanding(React, ReactDOM, controller) {
     const scenery = React.useRef(null);
     const imgRef = React.useRef(null);
     const prevImgRef = React.useRef(null);
-    const pending = React.useRef(null);
+
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
       cfg.customLandingBg
@@ -5246,10 +6032,36 @@ function makeLanding(React, ReactDOM, controller) {
     }, [cfg.customLandingBg]);
     const foundIdx = sceneId ? scenes.findIndex((s) => s.id === sceneId) : -1;
     const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
-    const scene = scenes[index];
+    const requested = scenes[index];
+    const [scene, display] = React.useState(requested);
+    const [failedImage, fail] = React.useState(null);
+    const fallback = EF_SCENES[scheme === "light" ? 1 : 0];
+    const target = requested.image === failedImage ? fallback : requested;
     const nextScene = scenes[(index + 1) % scenes.length];
     const [prevScene, setPrevScene] = React.useState(null);
-    const fadeTimerRef = React.useRef(null);
+    // Keep a decoded plate on screen, coalescing rapid requests to the last
+    // destination. A scheme change or uploaded image takes this same path.
+    useLayout(() => {
+      if (!live || !pane) {
+        if (prevScene) setPrevScene(null);
+        return;
+      }
+      if (prevScene || target === scene) return;
+      if (scene.image === target.image) { display(target); return; }
+      let cancelled = false;
+      const image = new Image();
+      image.decoding = "async";
+      image.src = target.image;
+      const commit = () => {
+        if (cancelled) return;
+        if (cfg.motion !== "reduced") setPrevScene(scene);
+        display(target);
+      };
+      const failed = () => { if (!cancelled) fail(target.image); };
+      if (image.decode) image.decode().then(commit, failed);
+      else { image.onload = commit; image.onerror = failed; }
+      return () => { cancelled = true; image.onload = image.onerror = null; };
+    }, [live, pane, target, scene, prevScene, cfg.motion]);
     React.useEffect(() => controller.subscribe(setCfg), []);
     useLayout(() => {
       if (!live) { setPane(null); return; }
@@ -5276,85 +6088,68 @@ function makeLanding(React, ReactDOM, controller) {
         setPrevScene(null);
         return;
       }
-      const duration = 420;
-      const easing = "cubic-bezier(0.16, 0.88, 0.24, 1)";
-      const incoming = imgRef.current.animate(
-        [
-          { opacity: 0, transform: "translate3d(18px, 0, 0) scale(1.03) translateZ(0)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
-        ],
-        { duration, easing, fill: "both" },
-      );
-      const outgoing = prevImgRef.current?.animate?.(
-        [
-          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1) translateZ(0)" },
-          { opacity: 0, transform: "translate3d(-12px, 0, 0) scale(1.015) translateZ(0)" },
-        ],
-        { duration, easing, fill: "both" },
-      );
-      let done = false;
+      const timing = { duration: 380, easing: "cubic-bezier(.2,.72,.22,1)", fill: "both" };
+      const incoming = imgRef.current.animate([
+        { opacity: 0, transform: "translate3d(12px,0,0) scale(1.025)" },
+        { opacity: 1, transform: "none" },
+      ], timing);
+      // The old image stays opaque beneath the incoming layer. Fading both
+      // at once would expose the backdrop midway through the transition.
+      const outgoing = prevImgRef.current?.animate?.([
+        { transform: "none" }, { transform: "translate3d(-10px,0,0) scale(1.012)" },
+      ], timing);
       const finish = () => {
-        if (done) return;
-        done = true;
         imgRef.current?.setAttribute("data-ready", "1");
-        if (fadeTimerRef.current !== null) {
-          window.clearTimeout(fadeTimerRef.current);
-          fadeTimerRef.current = null;
-        }
         setPrevScene(null);
       };
       incoming.onfinish = finish;
-      fadeTimerRef.current = window.setTimeout(finish, duration + 60);
+      const timer = window.setTimeout(finish, timing.duration + 120);
       return () => {
-        done = true;
-        if (fadeTimerRef.current !== null) {
-          window.clearTimeout(fadeTimerRef.current);
-          fadeTimerRef.current = null;
-        }
+        clearTimeout(timer);
         incoming.onfinish = null;
         incoming.cancel();
-        outgoing?.cancel?.();
+        outgoing?.cancel();
       };
     }, [scene.image, prevScene, live, pane, cfg.motion]);
-    React.useEffect(() => () => {
-      pending.current = null;
-      if (fadeTimerRef.current !== null) {
-        window.clearTimeout(fadeTimerRef.current);
-        fadeTimerRef.current = null;
-      }
-    }, []);
 
-    // Keep the visible plate until the *requested* replacement has decoded.
-    // A rapid double-click cannot enqueue a second multi-megabyte decode.
-    const switchScene = async () => {
-      if (pending.current) return;
-      const target = nextScene;
-      const from = scene;
-      const img = new Image();
-      pending.current = img;
-      img.decoding = "async";
-      img.src = target.image;
-      try { await img.decode(); } catch {
-        if (pending.current === img) pending.current = null;
-        return;
-      }
-      if (pending.current !== img) return;
-      pending.current = null;
-      if (fadeTimerRef.current !== null) {
-        window.clearTimeout(fadeTimerRef.current);
-        fadeTimerRef.current = null;
-      }
-      setPrevScene({ id: from.id, image: from.image });
-      select(target.id);
-      try { localStorage.setItem("ef-landing-scene", target.id); } catch {}
+    useLayout(() => {
+      const art = scenery.current;
+      if (!live || !pane || !art) return;
+      pane.querySelector(".ef-scenery[data-departing]")?.remove();
+      return () => {
+        if (!pane.isConnected || !art.animate || !controller.getConfig().enabled ||
+            controller.getConfig().motion === "reduced" || document.body.hasAttribute("data-ef-surface-open")) return;
+        // Only the two decorative images survive the native hero unmount.
+        // The workspace picker, editor and focus always belong to DSH.
+        const layer = art.cloneNode(true);
+        layer.setAttribute("data-departing", "");
+        layer.querySelector(".ef-landscape-prev")?.remove();
+        for (const el of layer.querySelectorAll("[data-ef-node]")) el.removeAttribute("data-ef-node");
+        pane.append(layer);
+        const exit = layer.animate([{opacity: 1}, {opacity: 0}], {duration: 190, easing: "ease-out", fill: "both"});
+        exit.onfinish = exit.oncancel = () => layer.remove();
+      };
+    }, [pane, live]);
+
+    const switchScene = () => {
+      fail(null);
+      select(nextScene.id);
+      try { localStorage.setItem("ef-landing-scene", nextScene.id); } catch {}
     };
+    const meta = (item, old) => h("span", {
+      className: "ef-place-meta", key: item.image, "data-old": old ? "" : undefined, "aria-hidden": old || undefined,
+    }, h("span", { className: "ef-place-copy" },
+      h("span", { className: "ef-place-en" }, item.label.includes("/") ? item.label : "TALOS-II　/　" + item.label),
+      h("strong", null, item.title)),
+      h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (Math.max(0, scenes.indexOf(item)) + 1),
+        h("span", null, " / 0" + scenes.length)));
 
     if (!live) return null;
     return h(React.Fragment, null,
       pane && ReactDOM.createPortal(
         h("div", { className: "ef-scenery", ref: scenery, "data-scene": scene.id, "aria-hidden": true },
           prevScene && h("img", {
-            key: "prev-" + prevScene.image,
+            key: prevScene.image,
             ref: prevImgRef,
             className: "ef-landscape ef-landscape-prev ef-landscape-switching",
             "data-scene": prevScene.id,
@@ -5370,6 +6165,7 @@ function makeLanding(React, ReactDOM, controller) {
             alt: "",
             src: scene.image,
             decoding: "async",
+            onError: () => fail(scene.image),
             onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1"),
           }),
           h("img", { className: "ef-title-art", "data-ef-node": "Main/PRTSBase/Top", alt: "", src: "/endfield-theme/assets/img/login_logo01.png" })
@@ -5379,10 +6175,7 @@ function makeLanding(React, ReactDOM, controller) {
           onClick: switchScene, title: "切换场景 · " + nextScene.title,
           "aria-label": "当前场景 " + scene.title + "，切换到" + nextScene.title },
           h("img", { src: "/endfield-theme/assets/img/login_cross_deco.png", alt: "" }),
-          h("span", { className: "ef-place-copy" },
-            h("span", { className: "ef-place-en" }, scene.label.includes("/") ? scene.label : "TALOS-II　/　" + scene.label),
-            h("strong", null, scene.title)),
-          h("span", { className: "ef-page-no", "aria-hidden": true }, "0" + (index + 1), h("span", null, " / 0" + scenes.length))),
+          prevScene && meta(prevScene, true), meta(scene, false)),
         h("button", { type: "button", "data-ef-node": "Main/GameObject/Right", className: "ef-enter-watch",
           "data-ef-watch": "", onClick: () => controller.toggleWatchHub(true), title: "打开 Watch 菜单 · Alt + W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }),
@@ -5609,6 +6402,7 @@ body[data-ef-fonts="full"] .ef-gs-loadbar, body[data-ef-fonts="full"] .ef-pref-l
 }
 body[data-ef-scheme="dark"] .ef-gs-loadbar-fill { background: var(--ef-yellow); }
 @media (prefers-reduced-motion: no-preference) {
+  body:not([data-ef-motion="reduced"]) .AnXs9G_panel[data-ef-radial-open] .AnXs9G_navList { scroll-behavior: smooth; }
   body:not([data-ef-motion="reduced"]) .ef-gs-loadbar-fill { transition: transform 180ms var(--ef-ease-out); }
 }
 .AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_close {
@@ -5727,23 +6521,96 @@ body[data-ef-enabled="1"] .ef-pref-row {
   padding: 3px 9px;
   font-weight: 500;
 }
-.ef-pref-switch button[aria-pressed="true"] {
-  background: #f5f5f3 url('/endfield-theme/assets/img/setting_btn_hover.png') center / 100% 100% no-repeat;
-  color: #151515;
-  font-weight: 700;
+/* A single textured plate travels behind native rows, including horizontal
+   compact tabs. Its coordinates belong to the scrollport, not the viewport. */
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList {
+  position: relative;
+  isolation: isolate;
 }
-.ef-pref-switch button[aria-pressed="false"]:hover { color: var(--ef-pref-accent); background: #303030; }
-.ef-pref-options button[aria-pressed="true"] {
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor]::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0;
+  width: var(--ef-tab-w);
+  height: var(--ef-tab-h);
+  transform: var(--ef-tab-xy);
+  background: var(--ef-yellow) url('/endfield-theme/assets/img/setting_btn_active.png') center / 100% 100% no-repeat;
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: -1;
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor] .AnXs9G_navCell {
+  color: var(--ef-text);
+  font-weight: 500;
+  border-radius: 4px;
+  background: transparent;
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor] .AnXs9G_navCell[data-ef-mark] {
+  color: #161616;
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navList[data-ef-cursor] .AnXs9G_navCell:not([data-ef-mark]):hover {
+  background-color: color-mix(in srgb, var(--ef-text) 8%, transparent);
+}
+.AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navCell[data-ef-mark]::before { opacity: 1; }
+
+/* Equal tracks keep the selected plate under the right label at any zoom. */
+.ef-pref-options, .ef-pref-switch {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--ef-n), 1fr);
+  align-items: stretch;
+}
+.ef-pref-options::before, .ef-pref-switch::before {
+  content: "";
+  position: absolute;
+  top: 2px; bottom: 2px; left: 2px;
+  width: calc((100% - 4px) / var(--ef-n));
+  border-radius: 2px;
   background: var(--ef-pref-accent);
-  color: #171717;
-  font-weight: 700;
+  transform: translateX(calc(var(--ef-pick) * 100%));
+  pointer-events: none;
+  z-index: -1;
+}
+.ef-pref-switch::before {
+  background: #f5f5f3 url('/endfield-theme/assets/img/setting_btn_hover.png') center / 100% 100% no-repeat;
+}
+.ef-pref-switch button[aria-pressed="true"], .ef-pref-options button[aria-pressed="true"] {
+  color: #151515;
+}
+.ef-pref-switch button[aria-pressed="false"]:hover { color: var(--ef-pref-accent); }
+.ef-pref-options button[aria-pressed="false"]:hover {
+  background: color-mix(in srgb, var(--ef-pref-ink) 9%, transparent);
+}
+@keyframes ef-gs-count-in {
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_navList { scroll-behavior: smooth; }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_navList[data-ef-cursor]::before {
+    transition: transform 220ms cubic-bezier(.22,.74,.19,1), width 175ms ease-out, height 175ms ease-out;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.ef-pref-options,.ef-pref-switch)::before {
+    transition: transform 198ms cubic-bezier(.2,.8,.2,1);
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .AnXs9G_navCell::before {
+    transition: opacity 145ms ease, background-color 135ms ease;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .ef-gs-total {
+    animation: ef-gs-count-in 175ms ease-out;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .ef-gs-loadbar {
+    transition: flex-basis 180ms ease-out, opacity 130ms ease-out;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) .ef-gs-top-header { transition: gap 180ms ease-out; }
+  body[data-ef-enabled="1"]:not([data-ef-motion="reduced"]) :is(.ef-pref-action,.ef-gs-sidebar-foot button,.AnXs9G_close,.ef-pref-level input) {
+    transition: color 125ms ease, background-color 140ms ease, opacity 140ms ease, scale 125ms ease;
+  }
 }
 .ef-preferences .ef-pref-action {
   border: 1px solid var(--ef-border-strong, var(--dsw-alias-border-l2));
   background: var(--ef-pref-cell);
-}
-.ef-pref-options button[aria-pressed="false"]:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
 }
 .ef-preferences button:disabled, .ef-preferences input:disabled { opacity: .48; cursor: default; }
 .ef-pref-level input { width: clamp(140px, 16vw, 300px); margin: 0; accent-color: var(--ef-pref-ink); }
@@ -5752,13 +6619,21 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 .ef-pref-footer { display: flex; justify-content: flex-end; }
 .ef-pref-footer .ef-pref-action { min-height: 38px; padding: 6px 22px; }
 .ef-pref-thumb {
+  position: relative;
+  overflow: hidden;
+  display: inline-block;
   width: 56px;
   height: 34px;
-  object-fit: cover;
   border: 1px solid var(--ef-border-strong, var(--dsw-alias-border-l2));
   border-radius: 2px;
   background: #14171c;
   flex: none;
+}
+.ef-pref-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
 }
 .ef-pref-thumb-avatar {
   width: 34px;
@@ -5792,7 +6667,8 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
   .AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navCell { height: 36px; font-size: 13px; gap: 7px; }
   .AnXs9G_panel[data-ef-radial-open="1"] .AnXs9G_navCell::before { max-width: 19px; }
   .AnXs9G_panel[data-ef-radial-open="1"] > .AnXs9G_content { min-height: 0; border: 0; }
-  .ef-gs-loadbar { display: none; }
+  .ef-gs-loadbar { min-width: 0; flex-basis: 0; opacity: 0; overflow: hidden; }
+  .ef-gs-top-header { gap: 0; }
   .ef-gs-sidebar-foot { border: 0; gap: 4px; padding: 0; flex: none; }
   .ef-gs-sidebar-foot button { padding: 0 9px; white-space: nowrap; }
 }
@@ -5803,7 +6679,9 @@ body[data-ef-scheme="dark"] .ef-pref-level input { accent-color: var(--ef-pref-a
 
 /* The native dialog remains the sole modal and owns its close and focus lifecycle. */
 .AnXs9G_panel[data-ef-radial-open="1"] { position: relative; }
-.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]) {
+/* Prepare the backdrop only once Watch fully covers it. Native controls
+   stay hidden and inert. Clear the plate before any workspace exit. */
+.AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]):not(:has(> [data-ef-opaque])) {
   background: transparent !important;
 }
 .AnXs9G_overlay[data-ef-radial-open="1"]:has([data-ef-watch-home]:not([data-ef-mixing])) > .AnXs9G_mask {
@@ -5860,8 +6738,6 @@ function buildWatchPolish() {
   pointer-events: none;
 }
 .ef-wpc-bg {
-  object-fit: cover;
-  object-position: center;
   transform: translateZ(0);
   will-change: transform, opacity;
 }
@@ -5878,7 +6754,6 @@ function buildWatchPolish() {
   color: #131313; background: #f5de27; border: 0; padding: 7px 13px; cursor: pointer;
 }
 .ef-ugui-clickable, .ef-ugui-clickable:hover {
-  transition: none;
   filter: none;
 }
 .ef-ugui-clickable:not(.ef-ugui-backdrop):is(:hover, :focus-visible) { z-index: 5; }
@@ -6023,7 +6898,7 @@ function buildWatchPolish() {
   border-radius: 50%;
 }
 .ef-map-mast {
-  top: 0; height: 54px; width: 2px; transform: translateX(-50%);
+  top: 54px; height: 54px; width: 2px; transform: translate(-50%, -100%);
   background: currentColor; box-shadow: 0 1px 4px #000;
 }
 .ef-map-mast span {
@@ -6031,8 +6906,8 @@ function buildWatchPolish() {
   color: #0c1518; background: var(--signal); font: 700 19px/1 'EF-Bender', monospace;
   box-shadow: 0 2px 6px #0610199c;
 }
-.ef-map-pin[data-below] .ef-map-mast { top: 16px; }
-.ef-map-pin[data-below] .ef-map-mast span { bottom: 0; }
+.ef-map-pin[data-below] .ef-map-mast { top: 16px; transform: translate(-50%, 0); }
+.ef-map-pin[data-below] .ef-map-mast span { transform: translateY(26px); }
 .ef-map-pin:is([data-preview],:focus-visible) .ef-map-mast span {
   outline: 2px solid var(--signal); outline-offset: 4px;
 }
@@ -6070,7 +6945,7 @@ function buildWatchPolish() {
   }
   body:not([data-ef-motion="reduced"]) .ef-map-mast span { transition: background-color .12s; }
   .ef-ugui-center-map[data-deploy="running"] .ef-map-pin {
-    animation: ef-map-pin-rise 260ms 330ms both var(--ef-ease-out);
+    animation: ef-map-pin-rise 260ms 330ms backwards var(--ef-ease-out);
   }
   .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(2n) { animation-delay: 425ms; }
   .ef-ugui-center-map[data-deploy="running"] .ef-map-pin:nth-of-type(3n) { animation-delay: 500ms; }
@@ -6079,7 +6954,7 @@ function buildWatchPolish() {
     animation: ef-map-away 320ms both;
   }
   .ef-ugui-center-map[data-flying] .ef-map-pin:not([data-preview]),
-  .ef-ugui-center-map[data-flying] .ef-map-readout { opacity: 0; transition: opacity .14s; }
+  .ef-ugui-center-map[data-flying] .ef-map-readout { opacity: 0 !important; transition: opacity .14s; }
 }
 @keyframes ef-map-pin-rise { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: none; } }
 @keyframes ef-map-deploy { from { opacity: 0; transform: scale(.68); } 52% { opacity: 1; } to { opacity: 1; transform: none; } }
@@ -6124,7 +6999,23 @@ function buildWatchPolish() {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 .ef-ugui-op-avatar { width: 98px; height: 98px; overflow: hidden; border-radius: 4px; }
-.ef-ugui-op-portrait { width: 100%; height: 100%; object-fit: cover; }
+.ef-ugui-op-portrait { position: relative; width: 100%; height: 100%; }
+:is(.ef-ugui-op-portrait,.ef-wpc-bg) > img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
+}
+.ef-wpc-toast[aria-hidden=true] { opacity: 0; translate: 0 -7px; visibility: hidden; }
+.ef-watch-dual { position: absolute; inset: 0; pointer-events: none; }
+.ef-watch-dual[data-alternate=true] > :first-child,
+.ef-watch-dual[data-alternate=false] > :last-child { opacity: 0 !important; }
+.ef-watch-label { position: relative; display: inline-block; white-space: nowrap; }
+.ef-watch-label > span { display: inline-block; }
+.ef-ugui-card-label .ef-ugui-text > .ef-watch-label { overflow: visible; }
+.ef-watch-label[data-before]::before {
+  content: attr(data-before); position: absolute; left: 50%; translate: -50% 0;
+  white-space: nowrap; opacity: 0; pointer-events: none;
+}
+@keyframes ef-watch-label-old { from {opacity: 1; transform: translateY(0)} to {opacity: 0; transform: translateY(-4px)} }
+@keyframes ef-watch-label-new { from {opacity: 0; transform: translateY(4px)} to {opacity: 1; transform: translateY(0)} }
 .ef-ugui-op-meta { overflow: hidden; }
 .ef-ugui-op-name { font-size: 26px; line-height: 1.25; }
 .ef-ugui-op-uid {
@@ -6254,16 +7145,52 @@ function buildWatchPolish() {
 .ef-ugui-btab.active {
   background-color: rgba(12,15,18,.92);
   color: #ffeb21;
-  background-image: url('/endfield-theme/assets/watch_sprites/ui_main_menu_prgs_nml_29329.png');
-  background-blend-mode: luminosity;
-  background-position: center bottom;
-  background-size: 100% 3px;
-  background-repeat: no-repeat;
 }
+.ef-ugui-banner-tabs::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 3px;
+  width: calc(50% - 2px); pointer-events: none;
+  background: url('/endfield-theme/assets/watch_sprites/ui_main_menu_prgs_nml_29329.png') center / 100% 100% no-repeat;
+}
+.ef-ugui-banner-tabs[data-mode=settings]::after { transform: translateX(calc(100% + 4px)); }
+.ef-ugui-banner-tabs[data-paged=true]::after { width: calc(50% - 41px); }
 .ef-ugui-btab:is(:hover,:focus-visible) { color: white; }
-.ef-ugui-next { flex: 0 0 74px; }
+.ef-ugui-next { flex: 0 0 74px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.ef-ugui-next:disabled {
+  flex-basis: 0; padding-inline: 0; opacity: 0; margin-left: -4px; visibility: hidden; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-ef-motion=reduced]) .ef-ugui-banner-tabs::after {
+    transition: transform 195ms cubic-bezier(.2,.76,.22,1), width 165ms ease;
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-ugui-btab.ef-ugui-next {
+    transition: flex-basis 165ms ease, padding 165ms ease, margin-left 165ms ease,
+      opacity 125ms ease, visibility 165ms, scale 115ms ease, background-color 125ms ease, color 125ms ease;
+  }
+  body:not([data-ef-motion=reduced]) .ef-ugui-session-btn {
+    transition: color 130ms, border-color 130ms, background-color 130ms;
+  }
+  body:not([data-ef-motion=reduced]) :is(.ef-map-number,.ef-map-pin) { transition: color 128ms; }
+  body:not([data-ef-motion=reduced]) :is(.ef-map-mast,.ef-map-mast span) {
+    transition: transform 150ms ease-out, background-color 120ms;
+  }
+  body:not([data-ef-motion=reduced]) :is(.ef-ugui-factory-light,.ef-watch-dual > *) { transition: opacity 140ms; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-watch-state.ef-ugui-clickable {
+    transition: opacity 160ms, scale 150ms cubic-bezier(.2,.8,.3,1);
+  }
+  body:not([data-ef-motion=reduced]) .ef-wpc-toast {
+    transition: opacity 155ms ease, translate 180ms ease, visibility 180ms;
+  }
+  body:not([data-ef-motion=reduced]) .ef-watch-label[data-before]::before {
+    animation: ef-watch-label-old 110ms ease-in both;
+  }
+  body:not([data-ef-motion=reduced]) .ef-watch-label[data-before] > span {
+    animation: ef-watch-label-new 145ms 60ms ease-out backwards;
+  }
+  body:not([data-ef-motion=reduced]) .ef-ugui-op-uid { transition: opacity 145ms; }
+}
+
 @media (max-width: 1040px), (max-height: 660px) {
-  .ef-ugui-op-uid { display: none; }
+  .ef-ugui-op-uid { opacity: 0; }
   .ef-ugui-op-name { font-size: 30px; }
   .ef-ugui-op-status, .ef-ugui-banner-clock { font-size: 21px; }
   .ef-ugui-btab, .ef-ugui-btab.active { font-size: 22px; }
@@ -6326,6 +7253,7 @@ function createPlugin(React, ReactDOM) {
       const listeners = new Set();
       const replayListeners = new Set();
       const watchHubListeners = new Set();
+      const appearance = makeAppearanceTransition(ReactDOM);
       const anim = new EndfieldAnimPlayer();
       const audio = new EndfieldAudioEngine();
       let disposeTokens = null;
@@ -6387,8 +7315,7 @@ function createPlugin(React, ReactDOM) {
         if (pendingSave || saving) pendingSave = cfg;
         revision++;
         saveLocalFallback(cfg);
-        syncDomAndTheme(prev);
-        notify();
+        presentConfig(prev);
       };
       const flushConfig = async () => {
         clearTimeout(saveTimer);
@@ -6419,7 +7346,7 @@ function createPlugin(React, ReactDOM) {
         }
       };
 
-      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open"];
+      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
       function setFlag(body, name, value) {
         const attr = "data-ef-" + name;
         if (body.getAttribute(attr) !== value) body.setAttribute(attr, value);
@@ -6439,6 +7366,7 @@ function createPlugin(React, ReactDOM) {
         if (cfg.enabled && !prev?.enabled) {
           if (motion !== "reduced") anim.ensureLoaded();
           preloadWatchScene();
+          if (motion !== "reduced") prepareWatchTerrain();
         }
         if (cfg.enabled && cfg.sfxEnabled && (!prev?.enabled || !prev.sfxEnabled)) audio.preloadCore();
         if (!cfg.enabled && prev?.enabled) { anim.disposeAll(); releaseWatchTerrain(); }
@@ -6470,6 +7398,26 @@ function createPlugin(React, ReactDOM) {
         disposeTokens?.();
         disposeTokens = cfg.enabled ? ctx.theme.overrideTokens("dsh-theme-endfield", buildTokensForPreset(cfg.preset)) : null;
       };
+
+      const visualKeys = ["enabled", "preset", "chamfer", "fonts", "heroStage", "hudChrome",
+        "radialSettings", "customAssistantAvatar", "assistantName"];
+      let presented = cfg;
+      function presentConfig(prev) {
+        const commit = () => {
+          if (disposed) return;
+          const last = presented;
+          presented = cfg;
+          syncDomAndTheme(last);
+          notify();
+        };
+        const still = effectiveConfig().motion === "reduced";
+        if (appearance.queued() || visualKeys.some(k => prev[k] !== cfg[k])) {
+          appearance.swap(commit, !still);
+        } else {
+          if (still) appearance.release();
+          commit();
+        }
+      }
 
       // A settings panel can mount well after a cold click. Observe that portal
       // only until its own navigation is ready instead of guessing a delay.
@@ -6593,8 +7541,7 @@ function createPlugin(React, ReactDOM) {
           const prev = cfg;
           cfg = { ...cfg, ...patch };
           revision++;
-          syncDomAndTheme(prev);
-          notify();
+          presentConfig(prev);
           pendingSave = cfg;
           clearTimeout(saveTimer);
           saveTimer = setTimeout(flushConfig, 160);
@@ -6677,18 +7624,25 @@ function createPlugin(React, ReactDOM) {
         disposed = false;
         syncDomAndTheme();
         const refreshMotion = () => {
-          syncDomAndTheme(cfg);
+          appearance.release();
+          syncDomAndTheme(presented);
+          presented = cfg;
           notify();
         };
         media?.addEventListener?.("change", refreshMotion);
         if (typeof window !== "undefined") window.addEventListener?.("pagehide", flushConfig);
         const off = ctx.on("theme/change", () => {
           if (cfg.enabled && cfg.preset === "follow" && typeof document !== "undefined" && document.body) {
-            setFlag(document.body, "scheme", resolvedScheme());
+            if (!appearance.queued() && document.body.getAttribute("data-ef-scheme") !== resolvedScheme()) {
+              appearance.swap(() => {
+                if (!disposed && cfg.enabled && cfg.preset === "follow") setFlag(document.body, "scheme", resolvedScheme());
+              }, effectiveConfig().motion !== "reduced");
+            }
           }
         });
         return () => {
           disposed = true;
+          appearance.release();
           cancelSection();
           media?.removeEventListener?.("change", refreshMotion);
           if (typeof window !== "undefined") window.removeEventListener?.("pagehide", flushConfig);
@@ -6715,6 +7669,7 @@ function createPlugin(React, ReactDOM) {
             const prev = cfg;
             cfg = next;
             saveLocalFallback(cfg);
+            presented = cfg;
             syncDomAndTheme(prev);
             notify();
           })
