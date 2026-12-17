@@ -245,6 +245,18 @@ async function testHostAndAssets(assetUrls) {
 
     // 6. Custom media upload, serve, config persistence, and delete
     const fakePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const soundtrack = readFileSync(join(root,"assets/sfx/open.mp3"));
+    const musicUrl = "/endfield-theme/media?slot=music";
+    const music = JSON.parse((await callUrl("POST", musicUrl, soundtrack, {"content-type":"audio/mpeg"})).body);
+    assert.match(music.url, /music\.mp3\?v=\d+$/);
+    assert.equal(music.config.landingMusic, music.url);
+    assert.equal((await callUrl("POST",musicUrl,Buffer.from("ID3broken tag only"))).statusCode,400);
+    assert.deepEqual((await callUrl("GET",music.url)).body,soundtrack);
+    const foreground = JSON.parse((await callUrl("POST","/endfield-theme/media?slot=overlay",fakePng)).body);
+    assert.equal(foreground.config.landingOverlay,foreground.url);
+    assert.equal(foreground.config.landingMusic,music.url);
+    assert.equal(JSON.parse((await callUrl("DELETE",musicUrl)).body).config.landingMusic,"");
+    console.log("Scene overlay, MP3 storage and recovery after invalid audio PASSED");
     const up = await callUrl("POST", "/endfield-theme/media?slot=watchBg", fakePng, { "content-type": "image/png" });
     assert.equal(up.statusCode, 200, "media upload must return 200");
     const upJson = JSON.parse(up.body.toString("utf8"));

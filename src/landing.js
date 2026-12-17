@@ -4,7 +4,16 @@ const EF_SCENES = [
   { id: "dijiang", title: "帝江号", label: "DIJIANG", image: "/endfield-theme/assets/img/bg_loading_dijiang_1.png" },
   { id: "valley", title: "四号谷地", label: "VALLEY IV", image: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png" },
   { id: "wuling", title: "武陵", label: "WULING", image: "/endfield-theme/assets/img/bg_loading_map02_lv005_1.png" },
+  { id:"prts", title:"PRTS 终端", label:"ARCHIVE", image:"/endfield-theme/assets/img/bg_prts_main_2.png" },
 ];
+
+export function syncLandingPlate(body, cfg, scheme) {
+  let id;
+  try { id = localStorage.getItem("ef-landing-scene"); } catch {}
+  const scene = EF_SCENES.find(item => item.id === id);
+  const src = scene?.image || cfg.customLandingBg || EF_SCENES[scheme === "light" ? 1 : 0].image;
+  body.style.setProperty("--ef-current-scene", "url(" + JSON.stringify(src) + ")");
+}
 
 export function makeLanding(React, ReactDOM, controller) {
   const h = React.createElement;
@@ -21,6 +30,7 @@ export function makeLanding(React, ReactDOM, controller) {
     const imgRef = React.useRef(null);
     const prevImgRef = React.useRef(null);
 
+    const music = React.useRef(null);
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
       cfg.customLandingBg
@@ -44,8 +54,60 @@ export function makeLanding(React, ReactDOM, controller) {
     const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
     const requested = scenes[index];
     const [scene, display] = React.useState(requested);
+    // Keep music local to the selected user scene. Resume only after a
+    // gesture if media autoplay is blocked. Stop on hide, exit and teardown.
+    React.useEffect(() => {
+      if (!live || !pane || scene.id !== "custom" || !cfg.landingMusic || !cfg.sfxEnabled || typeof Audio !== "function") return;
+      const track = music.current = new Audio(cfg.landingMusic);
+      track.loop = true;
+      track.volume = controller.getConfig().sfxVolume * .55;
+      let closed = false, failed = false, pending = false;
+      const detach = () => {
+        document.removeEventListener("pointerdown",retry,true);
+        document.removeEventListener("keydown",retry,true);
+      };
+      const retry = () => { detach(); sync(); };
+      const sync = () => {
+        if (closed || failed) return;
+        if (document.hidden || document.body.hasAttribute("data-ef-surface-open")) {
+          track.pause();
+          detach();
+        } else if (track.paused && !pending) {
+          pending = true;
+          track.play().catch(error => {
+            if (closed || error.name === "AbortError") return;
+            if (error.name !== "NotAllowedError") { failed = true; return; }
+            document.addEventListener("pointerdown",retry,true);
+            document.addEventListener("keydown",retry,true);
+          }).finally(() => { pending = false; });
+        }
+      };
+      sync();
+      const watch = new MutationObserver(sync);
+      watch.observe(document.body, {attributes:true,attributeFilter:["data-ef-surface-open"]});
+      document.addEventListener("visibilitychange",sync);
+
+      return () => {
+        watch.disconnect();
+        document.removeEventListener("visibilitychange",sync);
+        closed = true;
+        detach();
+        track.pause();
+        track.removeAttribute("src");
+        track.load();
+        music.current = null;
+      };
+    }, [live,pane,scene.id,cfg.landingMusic,cfg.sfxEnabled]);
+    React.useEffect(() => { if (music.current) music.current.volume = cfg.sfxVolume * .55; }, [cfg.sfxVolume]);
     const [failedImage, fail] = React.useState(null);
     const fallback = EF_SCENES[scheme === "light" ? 1 : 0];
+    useLayout(() => {
+      if (!live || !scene.image) return;
+      const body = document.body;
+      const url = "url(" + JSON.stringify(scene.image) + ")";
+      body.style.setProperty("--ef-current-scene", url);
+      // Retain the last decoded scene while the native chat replaces the hero.
+    }, [scene.image,live]);
     const target = requested.image === failedImage ? fallback : requested;
     const nextScene = scenes[(index + 1) % scenes.length];
     const [prevScene, setPrevScene] = React.useState(null);
@@ -157,7 +219,7 @@ export function makeLanding(React, ReactDOM, controller) {
     if (!live) return null;
     return h(React.Fragment, null,
       pane && ReactDOM.createPortal(
-        h("div", { className: "ef-scenery", ref: scenery, "data-scene": scene.id, "aria-hidden": true },
+        h("div", { className: "ef-scenery", ref: scenery, "data-drift": cfg.sceneMotion && cfg.motion === "extreme" ? "on" : undefined, "data-scene": scene.id, "aria-hidden": true },
           prevScene && h("img", {
             key: prevScene.image,
             ref: prevImgRef,
@@ -178,6 +240,13 @@ export function makeLanding(React, ReactDOM, controller) {
             onError: () => fail(scene.image),
             onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1"),
           }),
+          h("div", {className:"ef-foreground", "data-active":scene.id === "custom"},
+            cfg.landingOverlay && (scene.id === "custom" || prevScene?.id === "custom") &&
+              h("img",{key:cfg.landingOverlay,src:cfg.landingOverlay,alt:"",decoding:"async",
+                onLoad:e=>e.currentTarget.setAttribute("data-ready","")})),
+          h("div", {className:"ef-archive-legend"},
+            h("span", null, "PRTS"), h("span", null, "ARCHIVE  /  04"),
+            h("i"), h("small", null, "ENDFIELD INDUSTRIES")),
           h("img", { className: "ef-title-art", "data-ef-node": "Main/PRTSBase/Top", alt: "", src: "/endfield-theme/assets/img/login_logo01.png" })
         ), pane),
       h("span", { className: "ef-hero-emblem", ref: anchor },

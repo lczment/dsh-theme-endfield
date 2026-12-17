@@ -1,24 +1,96 @@
 import { bindConversationMotion, makePopupMotion } from "./shell-motion.js";
-import { makeRadialSettingsBridge, makeWatchHubOverlay } from "./radial-settings.js";
+import { accountTrigger, trackOperatorProfile, makeRadialSettingsBridge, makeWatchHubOverlay } from "./radial-settings.js";
+
+// The native usage pills, Cost Meter and Token Saver mount independently.
+// Their display:contents slot anchors exist even while a provider returns null.
+const composerStatsSlot = '[data-slot="conversation.composer.dock"]';
+function makeStatsEntrance() {
+  const pending = new Map();
+  const seen = new WeakSet();
+  let first = true;
+  function mount(slot) {
+    if (seen.has(slot) || !slot.closest("[data-composer-dock]")) return;
+    seen.add(slot);
+    let start;
+    const cold = first;
+    let readyTimer, deadline;
+    const observer = new MutationObserver(check);
+    function finish() {
+      observer.disconnect();
+      clearTimeout(readyTimer);
+      clearTimeout(deadline);
+      pending.delete(slot);
+      slot.removeAttribute("data-ef-stats-pending");
+    }
+    function check() {
+      if (!slot.isConnected) return finish();
+      const cost = slot.querySelector(".cm-dp,.cm-dp-status");
+      const saver = slot.querySelector(".st-strip");
+      const native = slot.querySelectorAll("[data-composer-stat]");
+      // An empty corner badge is optional. A disabled or failing provider
+      // must never hold up the rest of the dock indefinitely.
+      if (start === undefined) {
+        if (!slot.querySelector("[data-slot-item] > *")) return;
+        start = performance.now();
+        first = false;
+        deadline = setTimeout(finish, cold ? 680 : 440);
+      }
+      const builtins = slot.querySelectorAll('[data-slot-item][data-plugin*="dsh-client-ui-chat"]');
+      const waiting = native.length < Math.min(2,builtins.length) ||
+        (!saver && slot.querySelector('[data-plugin*="dsh-plugin-save-token"]')) ||
+        (!cost && slot.querySelector('[data-plugin*="dsh-cost-meter"]')) ||
+        (cost && /^(加载中|loading)/i.test(cost.textContent.trim()));
+      if (waiting) {
+        clearTimeout(readyTimer);
+        readyTimer = null;
+        return;
+      }
+      // Cost Meter registers after two 120 ms checks on initial launch.
+      // Do not restart this timer on streaming token counter updates.
+      if (!readyTimer) readyTimer = setTimeout(finish,
+        cold && !cost ? Math.max(45, 360 - (performance.now()-start)) : 45);
+    }
+    pending.set(slot,finish);
+    slot.setAttribute("data-ef-stats-pending","");
+    observer.observe(slot,{childList:true,subtree:true,characterData:true});
+    check();
+  }
+  for (const slot of document.querySelectorAll(composerStatsSlot)) mount(slot);
+  return {
+    mount,
+    retire() { for (const [slot,finish] of pending) if (!slot.isConnected) finish(); },
+    dispose() { for (const finish of pending.values()) finish(); },
+  };
+}
 
 // Track only changed branches. A streamed text node needs no selector queries,
 // and a detached subtree can be retired by testing the small set of live markers.
-function observeShellActivity(controller, setBusy, reduced) {
+function observeShellActivity(controller, setBusy, reduced, setActivity) {
   const popupFx = reduced ? null : makePopupMotion();
+  const stats = makeStatsEntrance();
+  const profile = trackOperatorProfile();
   const streams = new Set(document.querySelectorAll("[data-streaming]"));
   const approvals = new Set(document.querySelectorAll("[data-approval-key]"));
   let busy = streams.size > 0;
   let waiting = approvals.size > 0;
   let settleTimer;
   setBusy(busy);
-  const popup = '[role="dialog"],[role="menu"],[role="listbox"]';
-  const markers = '[data-streaming],[data-approval-key],' + popup;
+  const taskSelector = '[data-tool][data-state=running],[data-program-call][data-state=running]';
+  const running = new Set(document.querySelectorAll(taskSelector));
+  const report = () => setActivity(approvals.size ? -1 : running.size);
+  report();
+  const popup = '.IeL-4W_toast,[role="dialog"],[role="menu"],[role="listbox"]';
+  const markers = taskSelector + ',[data-streaming],[data-approval-key],' + popup + "," + composerStatsSlot + "," + accountTrigger;
   const visit = (node) => {
+    if (node.matches(accountTrigger)) return profile.bind();
+    if (node.matches(composerStatsSlot)) return stats.mount(node);
+    if (node.matches(taskSelector)) running.add(node);
     if (node.hasAttribute("data-streaming")) streams.add(node);
     if (node.hasAttribute("data-approval-key")) approvals.add(node);
     if (!node.matches(popup) || node.closest(".ef-hud-root,.ef-wpc-overlay,[data-ef-popup-tail]") ||
         node.matches('[data-shortcut-modal="settings"]')) return;
     popupFx?.show(node);
+    if (node.matches(".IeL-4W_toast")) return;
     if (node.closest("[data-shortcut-modal]") && !node.matches('[role="menu"],[role="listbox"]')) return;
     controller.audio.play("open");
     if (!reduced && node.matches('[role="dialog"]') && !node.classList.contains("ef-wpc-overlay")) {
@@ -29,6 +101,11 @@ function observeShellActivity(controller, setBusy, reduced) {
     let changed = false, retired = false;
     for (const m of changes) {
       if (m.type === "attributes") {
+        if (m.attributeName === "data-state") {
+          if (m.target.matches(taskSelector)) { running.add(m.target); changed = true; }
+          else if (running.delete(m.target)) changed = true;
+          continue;
+        }
         const items = m.attributeName === "data-streaming" ? streams : approvals;
         if (m.target.hasAttribute(m.attributeName)) items.add(m.target);
         else items.delete(m.target);
@@ -36,23 +113,24 @@ function observeShellActivity(controller, setBusy, reduced) {
         continue;
       }
       if (m.removedNodes.length) {
-        if (streams.size || approvals.size) changed = true;
-        if (popupFx?.size) retired = true;
+        if (streams.size || approvals.size || running.size) changed = true;
+        retired = true;
       }
       for (const node of m.addedNodes) {
         if (node.nodeType !== 1 || !node.isConnected ||
-            node.matches("[data-ef-popup-tail],.ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
+            node.matches(".ef-chat-exit,[data-ef-popup-tail],.ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
         if (node.matches(markers)) { visit(node); changed = true; }
         if (node.childElementCount && !node.closest(".ef-hud-root,[data-lexical-editor]")) {
           for (const child of node.querySelectorAll(markers)) { visit(child); changed = true; }
         }
       }
     }
-    if (retired) popupFx.retire();
+    if (retired) { stats.retire(); profile.retire(); if (popupFx?.size) popupFx.retire(); }
     if (!changed) return;
-    for (const list of [streams, approvals]) for (const node of list) if (!node.isConnected) list.delete(node);
+    for (const list of [streams, approvals, running]) for (const node of list) if (!node.isConnected) list.delete(node);
     if (approvals.size && !waiting) controller.audio.play("alert");
     waiting = approvals.size > 0;
+    report();
     if (streams.size) {
       clearTimeout(settleTimer);
       settleTimer = null;
@@ -68,8 +146,8 @@ function observeShellActivity(controller, setBusy, reduced) {
     }
   });
   obs.observe(document.body, { childList: true, subtree: true, attributes: true,
-    attributeFilter: ["data-streaming", "data-approval-key"] });
-  return () => { obs.disconnect(); popupFx?.dispose(); clearTimeout(settleTimer); };
+    attributeFilter: ["data-streaming", "data-approval-key", "data-state"] });
+  return () => { obs.disconnect(); stats.dispose(); profile.dispose(); popupFx?.dispose(); clearTimeout(settleTimer); };
 }
 
 function bindShellFeedback(controller, ripple, sound, reduced) {
@@ -117,7 +195,7 @@ function bindShellFeedback(controller, ripple, sound, reduced) {
   return () => { abort.abort(); for (const fx of bursts) fx.remove(); };
 }
 
-export function makeHudOverlay(React, ReactDOM, controller) {
+export function makeHudOverlay(React, ReactDOM, controller, t) {
   const h = React.createElement;
   const RadialBridge = React.memo(makeRadialSettingsBridge(React, ReactDOM, controller));
   const WatchHubOverlay = React.memo(makeWatchHubOverlay(React, controller));
@@ -167,6 +245,7 @@ export function makeHudOverlay(React, ReactDOM, controller) {
 
   function HudOverlay() {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
+    const [activity,setActivity] = React.useState(0);
     const [busy, setBusy] = React.useState(false);
     const [boot, setBoot] = React.useState(() => controller.shouldShowBoot());
     const [open, setOpen] = React.useState(false);
@@ -200,7 +279,7 @@ export function makeHudOverlay(React, ReactDOM, controller) {
       previous?.cancel();
     }, []);
     React.useEffect(() => {
-      if (cfg.enabled && !reduced) return bindConversationMotion();
+      if (cfg.enabled) return bindConversationMotion(controller.getWatchServices()?.uiWorkspace?.selection, reduced, t);
     }, [cfg.enabled, reduced]);
 
     React.useEffect(() => controller.subscribe(setCfg), []);
@@ -239,7 +318,7 @@ export function makeHudOverlay(React, ReactDOM, controller) {
     }, [cfg.enabled, reduced, done, close]);
     React.useEffect(() => {
       if (cfg.enabled)
-        return observeShellActivity(controller, setBusy, reduced);
+        return observeShellActivity(controller, setBusy, reduced, setActivity);
     }, [cfg.enabled, reduced]);
     React.useEffect(() => {
       if (cfg.enabled && (cfg.sfxEnabled || cfg.clickRipple && !reduced))
@@ -249,6 +328,8 @@ export function makeHudOverlay(React, ReactDOM, controller) {
     if (!cfg.enabled) return null;
     return h("div", { className: "ef-hud-root" },
       cfg.hudChrome && h("div", { className: "ef-hud-titlebar-cluster", role: "group", "aria-label": "终末地快捷操作" },
+        h("span",{className:"ef-terminal-busy","data-live":activity < 0 ? "approval" : activity > 0 ? "running" : undefined,
+          "aria-hidden": !activity},activity < 0 ? "等待确认" : "任务执行中  /  " + String(activity).padStart(2,"0")),
         h("button", { type: "button", className: "ef-hud-btn ef-watch-key", "data-ef-watch": "", "aria-expanded": open || watchHomeOpen,
           onClick: () => controller.toggleWatchHub(), title: "终末地菜单  Alt + W", "aria-keyshortcuts": "Alt+W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }), "WATCH"),

@@ -1,6 +1,15 @@
+import { useOperatorProfile } from "./radial-settings.js";
+import { WATCH_ACTIONS, watchCardArt } from "./terminal.js";
 // Native settings.section and sidebar.footer.action. All controls remain usable with the skin disabled.
 export const LOCALES = {
   zh: {
+    conversationLoading: "正在载入对话",
+    landingOverlay:"自定义前景", landingOverlayDesc:"叠放在自定义欢迎背景上，建议透明 PNG。",
+    landingMusic:"自定义场景音乐", landingMusicDesc:"仅在自定义欢迎页播放，跟随界面音效开关与音量。MP3，最大 12 MB。",
+    invalidMusic:"无法播放此 MP3，已保留原音乐", chooseMusic:"选择音乐", sceneMotion:"场景动态效果",
+    settingsPlate:"设置背景", settingsPlateIndustrial:"工业", settingsPlateScene:"场景", settingsPlatePlain:"纯净",
+    operatorName:"管理员名称", operatorNameDesc:"留空跟随账号昵称", cardArt:"名片背景", cardArtStandard:"默认", cardArtRidge:"样式 02", cardArtRelay:"样式 03",
+    hotkeys:"WATCH 快捷入口", hotkey:"按键", operator:"管理员",
     navTitle: "终末地主题", quickLabel: "终末地", quickOn: "关闭终末地主题", quickOff: "开启终末地主题",
     appearance: "界面", interaction: "交互与动效", sound: "声音",
     enabled: "启用终末地主题", enabledDesc: "关闭后恢复原生界面，保留当前偏好。",
@@ -20,11 +29,18 @@ export const LOCALES = {
     customLandingLabel: "自定义场景副标", customLandingLabelDesc: "显示在主标题上方（输入含 / 的文本可替换整行 TALOS-II / ...）。",
     assistantName: "助手名称", assistantNameDesc: "显示在每条回复上方，留空恢复 PRTS。", resetAssistant: "恢复默认",
     customAssistantAvatar: "助手头像", customAssistantAvatarDesc: "仅用于聊天回复，建议使用方形图片。",
-    customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
+    customAvatar: "聊天与 WATCH 头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
     chooseImage: "选择图片", clearImage: "恢复默认", uploading: "上传中…", uploadFailed: "上传失败",
     on: "开", off: "关", reset: "恢复默认设置",
   },
   en: {
+    conversationLoading: "Loading conversation",
+    landingOverlay:"Custom foreground", landingOverlayDesc:"Overlays your custom scene. Use a transparent PNG.",
+    landingMusic:"Custom soundtrack", landingMusicDesc:"Plays on the custom welcome scene with UI audio enabled. MP3 up to 12 MB.",
+    invalidMusic:"Could not play this MP3. Previous track kept.", chooseMusic:"Choose MP3", sceneMotion:"Scene motion",
+    settingsPlate:"Settings backdrop", settingsPlateIndustrial:"Industrial", settingsPlateScene:"Scene", settingsPlatePlain:"Plain",
+    operatorName:"Operator name", operatorNameDesc:"Leave blank to use your account name", cardArt:"ID background", cardArtStandard:"Default", cardArtRidge:"Style 02", cardArtRelay:"Style 03",
+    hotkeys:"WATCH shortcuts", hotkey:"Key", operator:"Operator",
     navTitle: "Endfield Theme", quickLabel: "Endfield", quickOn: "Disable Endfield theme", quickOff: "Enable Endfield theme",
     appearance: "Appearance", interaction: "Interaction and motion", sound: "Audio",
     enabled: "Enable Endfield theme", enabledDesc: "Switch back to the original interface without losing your preferences.",
@@ -44,7 +60,7 @@ export const LOCALES = {
     customLandingLabel: "Custom scene subtitle", customLandingLabelDesc: "Tag above the title (include '/' to replace the full TALOS-II / ... line).",
     assistantName: "Assistant name", assistantNameDesc: "Shown above replies. Clear to restore PRTS.", resetAssistant: "Reset",
     customAssistantAvatar: "Assistant avatar", customAssistantAvatarDesc: "Used only for replies. A square image works best.",
-    customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
+    customAvatar: "Chat and WATCH avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
     chooseImage: "Choose image", clearImage: "Reset", uploading: "Uploading…", uploadFailed: "Upload failed",
     on: "On", off: "Off", reset: "Restore defaults",
   },
@@ -128,9 +144,29 @@ export function makeSettingsPanel(React, controller, t) {
       else ready();
     };
     return h("span", { ref:slotRef, className: "ef-pref-thumb" + (avatar ? " ef-pref-thumb-avatar" : "") },
-      onscreen && h("img", { key: shown, src: shown, alt: "", decoding: "async", loading:"lazy", fetchPriority:"low" }),
+      onscreen && shown && h("img", { key: shown, src: shown, alt: "", decoding: "async", loading:"lazy", fetchPriority:"low" }),
       onscreen && next !== shown && h("img", { key: next, src: next, alt: "", decoding: "async",
         style: { opacity: 0 }, onLoad: reveal, onError: () => setFailed(src) }));
+  }
+
+  function playableMusic(file) {
+    return new Promise(resolve => {
+      const test = new Audio();
+      const url = URL.createObjectURL(file);
+      const finish = ok => {
+        clearTimeout(timer);
+        test.onloadedmetadata = test.onerror = null;
+        test.removeAttribute("src");
+        test.load();
+        URL.revokeObjectURL(url);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), 5000);
+      test.preload = "metadata";
+      test.onloadedmetadata = () => finish(test.duration > 0 && Number.isFinite(test.duration));
+      test.onerror = () => finish(false);
+      test.src = url;
+    });
   }
 
   function MediaPicker({ slot, field, value, defaultPreview, isAvatar }) {
@@ -148,22 +184,28 @@ export function makeSettingsPanel(React, controller, t) {
       }
       setBusy(true);
       setErr("");
+      if (music && !(await playableMusic(file).catch(() => false))) {
+        setBusy(false);
+        setErr(t("invalidMusic"));
+        return;
+      }
       const res = await controller.uploadMedia(slot, file);
       setBusy(false);
       if (!res?.ok) setErr(res?.error || t("uploadFailed"));
     };
 
+    const music = slot === "music";
     const previewSrc = value || defaultPreview;
     return h("div", { className: "ef-pref-row", key: field },
       h("div", { className: "ef-pref-copy" },
         h("span", null, t(field)),
         h("small", null, err ? `${t("uploadFailed")}: ${err}` : t(field + "Desc"))),
       h("div", { className: "ef-pref-controls" },
-        h(MediaPreview, { src: previewSrc, fallback: defaultPreview, avatar: isAvatar }),
+        music ? (value && h("span",null,"MP3 ✓")) : previewSrc && h(MediaPreview, { src: previewSrc, fallback: defaultPreview, avatar: isAvatar }),
         h("input", {
           ref: inputRef,
           type: "file",
-          accept: "image/png,image/jpeg,image/webp,image/gif",
+          accept: music ? "audio/mpeg,.mp3" : "image/png,image/jpeg,image/webp,image/gif",
           style: { display: "none" },
           onChange: onFile,
         }),
@@ -172,7 +214,7 @@ export function makeSettingsPanel(React, controller, t) {
           className: "ef-pref-action",
           disabled: busy,
           onClick: () => inputRef.current?.click(),
-        }, busy ? t("uploading") : t("chooseImage")),
+        }, busy ? t("uploading") : t(music ? "chooseMusic" : "chooseImage")),
         h("button", {
           type: "button",
           className: "ef-pref-action",
@@ -198,6 +240,7 @@ export function makeSettingsPanel(React, controller, t) {
   }
 
   function SettingsPanel() {
+    const profile = useOperatorProfile(React);
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [unavailable, setUnavailable] = React.useState(false);
     React.useEffect(() => controller.subscribe(setCfg), []);
@@ -218,7 +261,7 @@ export function makeSettingsPanel(React, controller, t) {
           description && h("small", null, t(description))),
         h("div", { className: "ef-pref-controls" }, extra, control));
     const group = (name, ...rows) =>
-      h("section", { className: "ef-pref-group", "aria-label": t(name) },
+      h("section", { className: "ef-pref-group", "data-pref-group":name, "aria-label": t(name) },
         h("h3", null, t(name)), ...rows);
     const action = (name, onClick, disabled = false) =>
       h("button", { type: "button", className: "ef-pref-action", onClick, disabled }, t(name));
@@ -244,6 +287,7 @@ export function makeSettingsPanel(React, controller, t) {
       group("appearance",
         toggle("enabled", "enabledDesc"),
         choices("preset", ["follow", "dark", "light"]),
+        choices("settingsPlate", ["industrial","scene","plain"]),
         choices("fonts", ["full", "system"]),
         choices("chamfer", ["full", "subtle", "off"]),
         toggle("radialSettings", "radialSettingsDesc"),
@@ -258,7 +302,24 @@ export function makeSettingsPanel(React, controller, t) {
       group("sound",
         toggle("sfxEnabled", null, action("testSfx", () => controller.audio.play("complete"), !cfg.enabled || !cfg.sfxEnabled)),
         slider("sfxVolume", cfg.sfxEnabled)),
+      group("hotkeys", ...cfg.watchKeys.map((key, index) =>
+        h("div", { className: "ef-pref-row", key: index },
+          h("label", { htmlFor: "ef-key-" + index }, t("hotkey") + " 0" + (index+1)),
+          h("select", { id:"ef-key-" + index, value:key, onChange:e => {
+            const keys = [...cfg.watchKeys];
+            const other = keys.indexOf(e.target.value);
+            if (other >= 0) keys[other] = keys[index];
+            keys[index] = e.target.value;
+            save("watchKeys", keys);
+          } }, ...Object.entries(WATCH_ACTIONS).map(([id, names]) =>
+              h("option", {value:id, key:id}, names[t("operator") === "Operator" ? 1 : 0])))))),
       group("mediaGroup",
+        row("operatorName", h(TextField, {field:"operatorName", value:cfg.operatorName, fallback:""}), "operatorNameDesc"),
+        choices("cardArt", ["standard","ridge","relay"]),
+        h("div", {className:"ef-id-preview", key:cfg.cardArt, style:{ backgroundImage: "linear-gradient(90deg,#111e,#1114),url(" + watchCardArt(cfg.cardArt) + ")" }},
+          h("img",{ src:cfg.customAvatar || profile.avatarUrl || "/endfield-theme/assets/img/avatar_operator.png", alt:"" }),
+          h("div",null,h("small", null, "ENDFIELD INDUSTRIES"),h("strong", null,cfg.operatorName || profile.name || t("operator"))),
+          h("span",null, "ID")) ,
         row("assistantName", h(TextField, { field: "assistantName", value: cfg.assistantName, fallback: "PRTS" }), "assistantNameDesc"),
         h(MediaPicker, {
           slot: "assistantAvatar", field: "customAssistantAvatar", value: cfg.customAssistantAvatar,
@@ -272,11 +333,14 @@ export function makeSettingsPanel(React, controller, t) {
           slot: "landingBg", field: "customLandingBg", value: cfg.customLandingBg,
           defaultPreview: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png",
         }),
+        h(MediaPicker, {slot:"overlay", field:"landingOverlay", value:cfg.landingOverlay}),
+        h(MediaPicker, {slot:"music", field:"landingMusic", value:cfg.landingMusic}),
+        toggle("sceneMotion"),
         row("customLandingTitle", h(TextField, { field: "customLandingTitle", value: cfg.customLandingTitle, fallback: "自定义场景" }), "customLandingTitleDesc"),
         row("customLandingLabel", h(TextField, { field: "customLandingLabel", value: cfg.customLandingLabel, fallback: "CUSTOM", maxLength: 28 }), "customLandingLabelDesc"),
         h(MediaPicker, {
           slot: "avatar", field: "customAvatar", value: cfg.customAvatar,
-          defaultPreview: "/endfield-theme/assets/img/avatar_operator.png",
+          defaultPreview: profile.avatarUrl || "/endfield-theme/assets/img/avatar_operator.png",
           isAvatar: true,
         })),
       h("div", { className: "ef-pref-footer" }, action("reset", () => controller.resetConfig())));

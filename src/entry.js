@@ -1,3 +1,4 @@
+import { buildTerminalStyles, WATCH_ACTIONS } from "./terminal.js";
 // Client half entry for @lczment/dsh-theme-endfield
 
 import { makeAppearanceTransition } from "./shell-motion.js";
@@ -7,7 +8,7 @@ import { EndfieldAudioEngine } from "./audio-engine.js";
 import { STYLE_ID, buildStylesheet } from "./styles.js";
 import { makeBrandMark, makeBrandName } from "./brand-slots.js";
 import { matchSettingSection, preloadWatchScene, readSectionsFromPanel } from "./radial-settings.js";
-import { makeLanding } from "./landing.js";
+import { makeLanding, syncLandingPlate } from "./landing.js";
 import { buildSettingsPolish } from "./settings-polish.js";
 import { prepareWatchTerrain, releaseWatchTerrain } from "./watch-map.js";
 import { buildWatchPolish } from "./watch-polish.js";
@@ -29,8 +30,15 @@ const DEFAULT_CFG = {
   radialSettings: true,
   heroStage: true,
   clickRipple: true,
+  settingsPlate: "industrial",
+  operatorName: "",
+  cardArt: "standard",
+  watchKeys: ["new", "agent", "palette", "market"],
   customWatchBg: "",
   customLandingBg: "",
+  landingOverlay: "",
+  landingMusic: "",
+  sceneMotion: true,
   customLandingTitle: "自定义场景",
   customLandingLabel: "CUSTOM",
   customAvatar: "",
@@ -43,7 +51,10 @@ const STORAGE_KEY = "dsh_endfield_theme_cfg_v2";
 function loadLocalFallback() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULT_CFG, ...JSON.parse(raw) } : { ...DEFAULT_CFG };
+    const result = raw ? { ...DEFAULT_CFG, ...JSON.parse(raw) } : { ...DEFAULT_CFG };
+    result.watchKeys = DEFAULT_CFG.watchKeys.map((fallback,i) =>
+      Object.hasOwn(WATCH_ACTIONS,result.watchKeys?.[i]) ? result.watchKeys[i] : fallback);
+    return result;
   } catch {
     return { ...DEFAULT_CFG };
   }
@@ -114,7 +125,7 @@ export function createPlugin(React, ReactDOM) {
       // A slider can produce dozens of values per second. Keep the final value,
       // and never let an older POST finish after the next one.
       const mediaFields = {
-        watchBg: "customWatchBg", landingBg: "customLandingBg",
+        watchBg: "customWatchBg", landingBg: "customLandingBg", overlay: "landingOverlay", music: "landingMusic",
         avatar: "customAvatar", assistantAvatar: "customAssistantAvatar",
       };
       const applyMedia = (slot, data) => {
@@ -157,7 +168,7 @@ export function createPlugin(React, ReactDOM) {
         }
       };
 
-      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
+      const domKeys = ["plate", "enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
       function setFlag(body, name, value) {
         const attr = "data-ef-" + name;
         if (body.getAttribute(attr) !== value) body.setAttribute(attr, value);
@@ -167,6 +178,8 @@ export function createPlugin(React, ReactDOM) {
         body.style.removeProperty("--ef-grid-alpha");
         body.style.removeProperty("--ef-assistant-name");
         body.style.removeProperty("--ef-assistant-avatar");
+        body.style.removeProperty("--ef-portrait");
+        body.style.removeProperty("--ef-current-scene");
       }
       const syncDomAndTheme = (prev) => {
         const motion = effectiveConfig().motion;
@@ -189,10 +202,17 @@ export function createPlugin(React, ReactDOM) {
             setFlag(b, "chamfer", cfg.chamfer);
             setFlag(b, "hud", cfg.hudChrome ? "1" : "0");
             setFlag(b, "motion", motion);
+            setFlag(b, "plate", cfg.settingsPlate);
+            if (!prev?.enabled || prev.customLandingBg !== cfg.customLandingBg || prev.preset !== cfg.preset)
+              syncLandingPlate(b,cfg,resolvedScheme());
             setFlag(b, "fonts", cfg.fonts);
             setFlag(b, "hero", cfg.heroStage ? "1" : "0");
             if (!prev?.enabled || prev.assistantName !== cfg.assistantName) {
               b.style.setProperty("--ef-assistant-name", JSON.stringify(cfg.assistantName || "PRTS"));
+            }
+            if (!prev?.enabled || prev.customAvatar !== cfg.customAvatar) {
+              if (cfg.customAvatar) b.style.setProperty("--ef-portrait","url(" + JSON.stringify(cfg.customAvatar) + ")");
+              else b.style.removeProperty("--ef-portrait");
             }
             if (!prev?.enabled || prev.customAssistantAvatar !== cfg.customAssistantAvatar) {
               if (cfg.customAssistantAvatar) b.style.setProperty("--ef-assistant-avatar", "url(" + JSON.stringify(cfg.customAssistantAvatar) + ")");
@@ -211,7 +231,7 @@ export function createPlugin(React, ReactDOM) {
       };
 
       const visualKeys = ["enabled", "preset", "chamfer", "fonts", "heroStage", "hudChrome",
-        "radialSettings", "customAssistantAvatar", "assistantName"];
+        "settingsPlate", "cardArt", "customAvatar", "radialSettings", "customAssistantAvatar", "assistantName"];
       let presented = cfg;
       function presentConfig(prev) {
         const commit = () => {
@@ -406,7 +426,7 @@ export function createPlugin(React, ReactDOM) {
         if (!style) {
           style = document.createElement("style");
           style.id = STYLE_ID;
-          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish()].join("\n");
+          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish(), buildTerminalStyles()].join("\n");
           document.head.appendChild(style);
         }
         return () => {
@@ -521,7 +541,7 @@ export function createPlugin(React, ReactDOM) {
             id: "endfield-hud",
             order: 5,
           },
-          makeHudOverlay(React, ReactDOM, controller),
+          makeHudOverlay(React, ReactDOM, controller, t),
         ),
       );
 

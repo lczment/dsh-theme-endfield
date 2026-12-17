@@ -133,6 +133,36 @@ body[data-ef-enabled="1"][data-ef-chamfer="off"] {
   --ef-clip-lg: none;
 }
 
+[data-ef-chat-wait] :is(.an3WzG_viewArea, [data-chat-flow]) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body[data-ef-surface-open] :is(.ef-chat-exit,.ef-chat-loading) { visibility: hidden; }
+.ef-chat-loading {
+  position:absolute; left:50%; top:42%; translate:-50% -50%; z-index:1;
+  display:flex; align-items:center; gap:12px;
+  color:var(--ef-text); font-size:13px; font-weight:600; letter-spacing:.08em;
+  white-space:nowrap; pointer-events:none; user-select:none;
+  padding:9px 15px; border-radius:2px; background:var(--ef-surface-hud);
+  box-shadow:inset 2px 0 var(--ef-mark),0 2px 10px #0001;
+}
+.ef-chat-loading > span { display:flex; gap:3px; transform:skewX(-22deg); }
+.ef-chat-loading i { width:4px; height:14px; background:var(--ef-mark); }
+.ef-chat-loading i:nth-child(2) { opacity:.7; animation-delay:110ms; }
+.ef-chat-loading i:nth-child(3) { opacity:.45; animation-delay:220ms; }
+@keyframes ef-load-signal {
+  0%, 70%, 100% { opacity:.25; transform:scaleY(.65); }
+  32% { opacity:1; transform:scaleY(1); }
+}
+body:not([data-ef-motion=reduced]) .ef-chat-loading i {
+  animation-name:ef-load-signal; animation-duration:1.15s;
+  animation-iteration-count:infinite; animation-timing-function:ease-in-out;
+}
+.ef-chat-exit, .ef-chat-exit * {
+  pointer-events: none !important;
+  animation: none !important;
+  transition: none !important;
+}
 /* Shell identity. The HUD never establishes a hit area over the conversation. */
 body[data-ef-enabled="1"] .mP3x-q_frame {
   --dsh-windows-content-radius: 0px !important;

@@ -2,7 +2,7 @@
 export function buildWatchPolish() {
   return `
 .ef-wpc-overlay {
-  background-color: transparent;
+  background: #0b1015;
   isolation: isolate;
   outline: none;
   contain: layout paint;
@@ -27,7 +27,7 @@ export function buildWatchPolish() {
   will-change: transform, opacity;
 }
 .ef-wpc-vignette {
-  background: radial-gradient(ellipse at 50% 46%, rgba(7,11,14,.12) 8%, rgba(7,11,14,.37) 63%, rgba(6,8,10,.66) 100%);
+  background: url('/endfield-theme/assets/img/watch_shade.png') center / 100% 100% no-repeat;
 }
 .ef-ugui-gpu {
   will-change: transform, opacity;
@@ -132,7 +132,7 @@ export function buildWatchPolish() {
   width: var(--ef-map-extent); height: var(--ef-map-extent); pointer-events: none;
 }
 .ef-map-horizon {
-  background: linear-gradient(180deg, rgba(5,12,15,.52), transparent 28%);
+  background: url('/endfield-theme/assets/img/watch_horizon.png') center / 100% 100% no-repeat;
 }
 .ef-map-sites { position: absolute; inset: 0; pointer-events: none; }
 .ef-map-sites button { pointer-events: auto; }
@@ -149,7 +149,7 @@ export function buildWatchPolish() {
   position: absolute; left: 50%; top: -62px; transform: translateX(-50%);
   display: flex; align-items: center; justify-content: center;
   font-weight: 700; font-size: 22px; letter-spacing: .09em;
-  background: linear-gradient(90deg, transparent, #070c12a6 24% 76%, transparent);
+  background: url('/endfield-theme/assets/img/watch_caption.png') center / 100% 100% no-repeat;
   padding: 4px 46px;
   color: #ffe638; white-space: nowrap; pointer-events: none;
   text-shadow: 0 1px 4px #020507;
@@ -204,7 +204,7 @@ export function buildWatchPolish() {
   position: absolute; top: calc(100% + 20px); left: 50%;
   width: 470px; transform: translateX(-50%);
   text-shadow: 0 2px 5px #050709, 0 0 12px #060b10;
-  background: linear-gradient(90deg, transparent, #0a1016a8 22% 78%, transparent);
+  background: url('/endfield-theme/assets/img/watch_caption.png') center / 100% 100% no-repeat;
   padding: 6px 0 8px;
 }
 .ef-map-caption {
@@ -321,7 +321,7 @@ export function buildWatchPolish() {
   overflow: visible;
   display: block;
   border-radius: 5px;
-  background: linear-gradient(155deg, rgba(20, 24, 30, 0.94), rgba(11, 14, 18, 0.96));
+  background: rgba(15,19,24,.95);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .ef-ugui-sessions-box {

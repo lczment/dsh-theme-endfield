@@ -1,8 +1,8 @@
 // The grid is dense around the Watch dial and coarser outside the navigation
 // area. The mesh is immutable. The map owns the short-lived GL surface.
 let watchTerrainMesh;
-function buildWatchTerrainMesh() {
-  if (watchTerrainMesh) return watchTerrainMesh;
+let meshRows;
+function* generateTerrainRows() {
   const length = 225, center = 112;
   const axis = new Float32Array(length);
   const vertices = new Float32Array(length * length * 3);
@@ -58,8 +58,24 @@ function buildWatchTerrainMesh() {
       indices[at++] = n + length;
       indices[at++] = n + length + 1;
     }
+    if (j % 8 === 7) yield;
   }
   watchTerrainMesh = { vertices, indices, length, axis };
+  meshRows = null;
+}
+
+// Preserve partial work when the user opens WATCH during idle preparation.
+export function advanceTerrainMesh(budget) {
+  if (watchTerrainMesh) return true;
+  meshRows ||= generateTerrainRows();
+  const end = performance.now() + budget;
+  do {
+    if (meshRows.next().done) return true;
+  } while (performance.now() < end);
+  return false;
+}
+function buildWatchTerrainMesh() {
+  if (!watchTerrainMesh) advanceTerrainMesh(Infinity);
   return watchTerrainMesh;
 }
 
@@ -217,6 +233,15 @@ vec3 space(vec2 q) {
   float lod = max(0.,log2(325.95*texel/(r*max(.14,z)))-.36);
   vec3 alb = textureLod(globe,uv,lod).rgb;
   vec3 lit = alb*(vec3(.066,.099,.149) + vec3(1.08,1.025,.94)*pow(max(0.,sun),.58));
+  // Terrain-locked lights on the night side. Use the existing albedo mip
+  // for the cloud highlights, without another texture pass or an idle loop.
+  vec2 cell = floor(uv*vec2(1024.,512.));
+  vec3 seed = fract(cell.xyx*vec3(.1031,.1030,.0973));
+  seed += dot(seed,seed.yzx+33.33);
+  float city = smoothstep(.955,1.,fract((seed.x+seed.y)*seed.z));
+  float land = smoothstep(.18,.46,alb.g)*(1.-smoothstep(.56,.8,alb.b));
+  lit += vec3(.93,.63,.26)*city*land*(1.-day)*smoothstep(.6,.93,z);
+  lit += vec3(.06,.075,.09)*smoothstep(.62,.93,alb.g)*day;
   lit += vec3(.025,.057,.094)*day;
   lit += vec3(.17,.38,.59)*pow(rim,2.4)*(.23+day);
   lit += vec3(.42,.66,.82)*pow(rim,9.)*(.22+day);
@@ -273,7 +298,16 @@ void main() {
   pixel = vec4(col,1.-blend);
 }`;
 
-export function createWatchTerrain(canvas) {
+export async function createWatchTerrain(canvas, signal) {
+  const nextFrame = () => new Promise(resolve => {
+    const done = () => {
+      signal.removeEventListener("abort", done);
+      cancelAnimationFrame(id);
+      resolve();
+    };
+    const id = requestAnimationFrame(done);
+    signal.addEventListener("abort", done, {once:true});
+  });
   let gl;
   try {
     gl = canvas.getContext("webgl2", {
@@ -316,9 +350,17 @@ export function createWatchTerrain(canvas) {
     gl.deleteShader(shader);
   }
   try {
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
     attach(gl.VERTEX_SHADER, WATCH_TERRAIN_VERTEX);
     attach(gl.FRAGMENT_SHADER, WATCH_TERRAIN_FRAGMENT);
     gl.linkProgram(program);
+    gl.flush();
+    // LINK_STATUS can synchronously wait on the driver. Poll completion
+    // across frames instead, including when an idle build becomes visible.
+    do {
+      await nextFrame();
+      if (signal.aborted || gl.isContextLost()) { dispose(); return null; }
+    } while (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR));
     const { vertices, indices } = buildWatchTerrainMesh();
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       dispose();
@@ -335,6 +377,8 @@ export function createWatchTerrain(canvas) {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([76,109,132,255]));
+    await nextFrame();
+    if (signal.aborted || gl.isContextLost()) { dispose(); return null; }
     if (atlas?.complete) upload();
     else atlas?.addEventListener("load", upload, { once:true });
     gl.enable(gl.DEPTH_TEST);

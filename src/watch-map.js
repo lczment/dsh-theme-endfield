@@ -1,5 +1,5 @@
 import {
-  createWatchTerrain, projectWatchTerrain, watchTerrainHeight, preloadWatchPlanet,
+  advanceTerrainMesh, createWatchTerrain, projectWatchTerrain, watchTerrainHeight, preloadWatchPlanet,
   watchOrbitView, projectWatchGlobe, WATCH_ORBIT_END,
 } from "./terrain-engine.js";
 
@@ -13,7 +13,8 @@ export function readWatchSessions(services, sidebar = document) {
     const id = el.getAttribute("data-row-key").slice(8);
     if (!id || visible.has(id)) continue;
     visible.set(id, {
-      id, title: el.querySelector(".wnFoaW_title")?.textContent.trim() || "未命名会话",
+      id, status:el.querySelector(".wnFoaW_pinIndicator") ? "pinned" : undefined,
+      title: el.querySelector(".wnFoaW_title")?.textContent.trim() || "未命名会话",
       time: el.querySelector(".wnFoaW_time")?.textContent.trim() || "",
       active: el.matches('.wnFoaW_selected,[aria-selected="true"],[aria-current="true"]'),
     });
@@ -23,6 +24,12 @@ export function readWatchSessions(services, sidebar = document) {
   const spaces = services?.workspaces.list.getSnapshot();
   if (snapshot?.phase === "ready" && Array.isArray(snapshot.ids) && snapshot.byId && spaces?.phase === "ready") {
     const archived = new Set(spaces.archivedSessionIds);
+    const spaceName = row => {
+      const entry = spaces.byId?.[row.workspaceId];
+      const label = entry?.label || entry?.name || row.workspaceName;
+      if (typeof label === "string" && label.trim()) return label.trim().slice(0, 32);
+      return typeof row.cwd === "string" ? row.cwd.split(/[\\/]/).filter(Boolean).at(-1) : "";
+    };
     const current = services.uiWorkspace.selection?.getSnapshot?.()?.sessionId || list.find(s => s.active)?.id;
     const latest = [];
     // Bounded insertion avoids sorting the entire account's history.
@@ -40,7 +47,9 @@ export function readWatchSessions(services, sidebar = document) {
     }
     if (selected && !latest.includes(selected)) latest[latest.length - 1] = selected;
     list = latest.map(row => ({
-      id: row.id, active: row.id === current,
+      id: row.id, active: row.id === current, workspace:spaceName(row),
+      status: row.status === "failed" || row.status === "error" ? "failure" :
+        row.status === "running" ? "busy" : row.pinned === true ? "pinned" : visible.get(row.id)?.status,
       title: row.title?.trim() || visible.get(row.id)?.title || "未命名会话",
       time: visible.get(row.id)?.time || "",
     }));
@@ -48,9 +57,37 @@ export function readWatchSessions(services, sidebar = document) {
   const rows = list.slice(0, WATCH_SITES.length);
   const active = list.find(row => row.active);
   if (active && !rows.includes(active)) rows[rows.length - 1] = active;
-  const center = Math.max(0, rows.indexOf(active));
+  // Keep the same world position when another session becomes active.
+  // Persist only short hashes and slot numbers, never titles or full IDs.
+  let remembered = {};
+  try { remembered = JSON.parse(localStorage.getItem("ef-survey-sites-v1") || "{}") || {}; } catch {}
+  const keyOf = id => {
+    let hash = 2166136261;
+    for (const ch of String(id)) hash = Math.imul(hash ^ ch.codePointAt(0),16777619);
+    return (hash >>> 0).toString(36);
+  };
+  const available = new Set(WATCH_SITES.keys());
+  const slots = new Map();
+  for (const row of rows) {
+    const slot = remembered[keyOf(row.id)];
+    if (available.delete(slot)) slots.set(row,slot);
+  }
+  const record = {};
+  for (const row of [...rows].sort((a,b) => Number(!!b.active)-Number(!!a.active))) {
+    // A workspace has a preferred sector. Already assigned sites take
+    // priority when a new session displaces a previous member of the list.
+    const sector = row.workspace ? 1 + parseInt(keyOf(row.workspace),36) % (WATCH_SITES.length-1) : -1;
+    const slot = slots.get(row) ?? (available.has(sector) ? sector : available.values().next().value);
+    slots.set(row, slot);
+    available.delete(slot);
+    record[keyOf(row.id)] = slot;
+  }
+  if (rows.length) try {
+    const next = JSON.stringify(record);
+    if (localStorage.getItem("ef-survey-sites-v1") !== next) localStorage.setItem("ef-survey-sites-v1",next);
+  } catch {}
   return rows.map((row, i) => {
-    const [x, z] = WATCH_SITES[i === center ? 0 : i === 0 ? center : i];
+    const [x,z] = WATCH_SITES[slots.get(row)];
     return { ...row, x, z, number: String(i + 1).padStart(2, "0") };
   });
 }
@@ -202,25 +239,50 @@ function makeWatchChart(canvas) {
 
 let parkedTerrain = null;
 let prepareId = null;
+let preparingTerrain = null;
+function beginTerrain() {
+  if (preparingTerrain) return preparingTerrain;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  canvas.setAttribute("aria-hidden", "true");
+  const controller = new AbortController();
+  const job = { canvas, controller };
+  preparingTerrain = job;
+  job.ready = createWatchTerrain(canvas, controller.signal).catch(() => null);
+  return job;
+}
 // Compile once when the browser has idle time. Reuse the same bounded,
 // disposable surface as a recently closed Watch. No drawing loop runs here.
 export function prepareWatchTerrain() {
   if (typeof window === "undefined" || !window.requestIdleCallback || prepareId !== null ||
       parkedTerrain || navigator.connection?.saveData) return;
-  prepareId = window.requestIdleCallback(() => {
+  const prepare = () => {
     prepareId = null;
     if (parkedTerrain || document.hidden || !document.body?.hasAttribute("data-ef-enabled") ||
         document.querySelector(".ef-map-field") || document.body.dataset.efMotion === "reduced") return;
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 4;
-    canvas.setAttribute("aria-hidden", "true");
-    const engine = createWatchTerrain(canvas);
-    if (engine) parkedTerrain = { canvas, engine, timer: setTimeout(releaseWatchTerrain, 20000) };
-  });
+    if (!advanceTerrainMesh(4)) {
+      prepareId = window.requestIdleCallback(prepare, { timeout:100 });
+      return;
+    }
+    const job = beginTerrain();
+    job.ready.then(engine => {
+      if (preparingTerrain !== job) return;
+      preparingTerrain = null;
+      if (!engine) return;
+      engine.draw(watchOrbitView(watchHomeView));
+      parkedTerrain = { canvas:job.canvas, engine, timer:null };
+    });
+  };
+  prepareId = window.requestIdleCallback(prepare, { timeout:350 });
 }
 export function releaseWatchTerrain() {
   if (prepareId !== null) window.cancelIdleCallback?.(prepareId);
   prepareId = null;
+  if (preparingTerrain) {
+    preparingTerrain.controller.abort();
+    preparingTerrain.ready.then(engine => engine?.dispose());
+    preparingTerrain = null;
+  }
   if (!parkedTerrain) return;
   clearTimeout(parkedTerrain.timer);
   parkedTerrain.engine.dispose();
@@ -241,10 +303,19 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const rows = root.closest(".ef-wpc-overlay")?.querySelectorAll(".ef-ugui-session-btn") || [];
   const caption = root.querySelector(".ef-map-caption");
   const markers = root.querySelector(".ef-map-sites");
+  let bearing, magnification;
+  const compass = root.querySelector(".ef-compass");
+  const scaleLabel = root.querySelector(".ef-scale");
   const locator = root.querySelector(".ef-orbit-anchor");
   const horizon = root.querySelector(".ef-map-horizon");
   const hint = root.querySelector(".ef-map-help");
   const defaultHint = hint.textContent;
+  const hintFor = (site,mode) => {
+    if (mode === "orbit") return "拖动星球　/　滚轮拉近返回地表";
+    if (!site) return defaultHint;
+    const pos = n => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(2);
+    return (site.workspace || "TASK " + site.number) + "　 /　 X " + pos(site.x) + "　 Z " + pos(site.z);
+  };
   const current = sites.find(site => site.active) || { x:0, z:0 };
   const readouts = new Map();
   function changeLabel(label, text) {
@@ -331,19 +402,30 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     clearTimeout(resizeTimer);
     if (!dead && !suspended) resizeTimer = setTimeout(resize, 105);
   }
-  function install(planar) {
+  let pendingTerrain;
+  async function install(planar) {
     canvas?.removeEventListener("webglcontextlost", lost);
     engine?.dispose();
     canvas?.remove();
-    canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
     if (!planar && parkedTerrain) {
       clearTimeout(parkedTerrain.timer);
       ({ canvas, engine } = parkedTerrain);
       parkedTerrain = null;
       if (engine.lost()) return install(true);
+    } else if (!planar) {
+      // Transfer ownership of the in-flight build; never create two contexts.
+      const job = pendingTerrain = beginTerrain();
+      preparingTerrain = null;
+      canvas = job.canvas;
+      const ready = await job.ready;
+      pendingTerrain = null;
+      if (dead) { ready?.dispose(); return; }
+      engine = ready;
+      if (engine?.lost()) return install(true);
     } else {
-      engine = planar ? makeWatchChart(canvas) : createWatchTerrain(canvas);
+      canvas = document.createElement("canvas");
+      canvas.setAttribute("aria-hidden", "true");
+      engine = makeWatchChart(canvas);
     }
     if (!engine && !planar) return install(true);
     if (!planar) canvas.addEventListener("webglcontextlost", lost);
@@ -356,7 +438,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   }
   function update(now) {
     frame = 0;
-    if (dead || suspended || document.hidden || !span) return;
+    if (dead || suspended || document.hidden || !span || !canvas || pendingTerrain) return;
     if (nextSize && canvas.width !== nextSize) canvas.width = canvas.height = nextSize;
     const dt = last ? watchClamp(now-last,1,76) : 16;
     last = now;
@@ -417,9 +499,17 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     balanceFrame(dt, moving && !flight);
     engine?.draw({ ...camera, zoom:camera.zoom/extentScale, r:camera.r/extentScale });
     const mode = camera.t >= .98 ? "orbit" : camera.t > .001 ? "transit" : "surface";
+    if (compass && bearing !== camera.yaw) {
+      bearing = camera.yaw;
+      compass.style.transform = "rotate(" + (-bearing) + "rad)";
+    }
+    if (scaleLabel) {
+      const scale = mode === "orbit" ? "ORBIT" : "× " + camera.zoom.toFixed(2);
+      if (magnification !== scale) scaleLabel.textContent = magnification = scale;
+    }
     if (root.dataset.view !== mode) {
       root.dataset.view = mode;
-      changeLabel(hint, mode === "orbit" ? "拖动星球　/　滚轮拉近返回地表" : defaultHint);
+      changeLabel(hint, hintFor(preview,mode));
     }
     markers.style.opacity = String(camera.signals);
     markers.style.visibility = camera.signals > .02 ? "visible" : "hidden";
@@ -465,6 +555,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     if (flight || drag || preview === site) return;
     preview = site;
     changeLabel(caption, site ? site.title : initial);
+    changeLabel(hint, hintFor(site,root.dataset.view));
     goal.orbitX = (site || current).x;
     goal.orbitZ = (site || current).z;
     for (let i = 0; i < sites.length; i++) {
@@ -553,7 +644,20 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     if (!document.hidden) schedule();
     else { cancelAnimationFrame(frame); frame = 0; }
   }
-  install(false);
+  // The native opening clip hides the map for 550 ms. On a cold launch
+  // let the shell paint first and finish the mesh in short frame slices.
+  let setupFrame = 0;
+  function setup() {
+    setupFrame = 0;
+    if (dead || suspended) return;
+    if (!parkedTerrain && !preparingTerrain && !reduced && !advanceTerrainMesh(4)) {
+      setupFrame = requestAnimationFrame(setup);
+      return;
+    }
+    install(false);
+  }
+  if (parkedTerrain || preparingTerrain || reduced) setup();
+  else setupFrame = requestAnimationFrame(() => { setupFrame = requestAnimationFrame(setup); });
   if (!planet?.complete) planet?.addEventListener("load", schedule, { once:true });
   function deploy() {
     if (reduced || dead) return;
@@ -608,6 +712,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
           intro = -1;
         }
       } else {
+        if (!canvas && !setupFrame) setup();
         if (intro < 0) view.rise = view.scan = 0;
         resize();
         schedule();
@@ -646,8 +751,10 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     field.removeEventListener("lostpointercapture", end);
     if (!observer) window.removeEventListener("resize", resizeSoon);
     document.removeEventListener("visibilitychange", visible);
-    canvas.removeEventListener("webglcontextlost", lost);
-    canvas.remove();
+    cancelAnimationFrame(setupFrame);
+    pendingTerrain?.controller.abort();
+    canvas?.removeEventListener("webglcontextlost", lost);
+    canvas?.remove();
     // Retain a single idle surface briefly for Watch → settings → Watch.
     // All event handlers and frame callbacks have already been detached.
     if (engine?.lost && !engine.lost() && document.body?.hasAttribute("data-ef-enabled")) {
@@ -660,9 +767,26 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
 export function makeWatchMap(React, LiveClock) {
   const h = React.createElement;
   const useLayout = React.useLayoutEffect || React.useEffect;
+  const Survey = React.memo(function Survey() {
+    return h("div",{className:"ef-survey","aria-hidden":true},
+      h("svg",{viewBox:"0 0 518 518",fill:"none"},
+        h("g",{className:"ef-ground-grid",stroke:"#e4f2f5",strokeOpacity:.23,strokeWidth:1},
+          ...[-2,-1,0,1,2].map(k => {
+            const d=k*72, r=Math.sqrt(225*225-d*d);
+            return h("path",{ key:k,strokeDasharray:"2 8",d:"M"+(259+d)+" "+(259-r)+"v"+(2*r)+" M"+(259-r)+" "+(259+d)+"h"+(2*r)});
+          })),
+        h("g",{className:"ef-compass",style:{transformOrigin:"259px 259px"}},
+          ...Array.from({length:48},(_,i) => h("path",{key:i,transform:"rotate("+(i*7.5)+" 259 259)",stroke:i===0?"#ffec1f":"#ffffff86",d:i%4?"M259 27v4":"M259 27v10"})),
+          h("path",{fill:"#ffec1f",d:"M259 34l-7 15 7-4 7 4Z"})),
+        h("g",{className:"ef-orbit-lines",transform:"rotate(-24 259 259)"},
+          h("ellipse",{cx:259,cy:259,rx:257,ry:221,stroke:"#fff9",strokeDasharray:"4 6"}),
+          h("path",{d:"M516 251l8 8-8 8-8-8Z",fill:"#ffec1f"}))),
+      h("span",{className:"ef-scale"}));
+  });
   return React.memo(function WatchMap({ sessions, api, navigate, reduced, busy, title, create }) {
     const root = React.useRef(null);
     const selected = sessions.find(s => s.active);
+    const waiting = !!selected && !!document.querySelector("[data-approval-key]");
     useLayout(() => mountWatchCamera(root.current, sessions, reduced, api), [sessions, api]);
     useLayout(() => api.current?.setReduced(reduced), [api, reduced]);
     return h("section", { ref: root, className: "ef-ugui-center-map", "aria-label": "塔卫二会话地图" },
@@ -671,9 +795,12 @@ export function makeWatchMap(React, LiveClock) {
         onDoubleClick: e => { if (!e.target.closest("button")) api.current?.reset(); },
       },
         h("div", { className: "ef-map-horizon", "aria-hidden": true }),
+        h(Survey),
         h("span", { className:"ef-orbit-anchor", "aria-hidden":true }),
         h("div", { className:"ef-map-sites" }, ...sessions.map(site => h("button", {
           key: site.id, type: "button", className: "ef-map-pin",
+          "data-status": site.active && waiting ? "waiting" :
+            site.active && busy ? "busy" : site.status,
           "aria-label": "进入会话 · " + site.title, "aria-current": site.active ? "true" : undefined,
           onPointerEnter: () => api.current?.highlight(site),
           onPointerLeave: () => api.current?.highlight(null),

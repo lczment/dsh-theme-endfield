@@ -1146,6 +1146,36 @@ body[data-ef-enabled="1"][data-ef-chamfer="off"] {
   --ef-clip-lg: none;
 }
 
+[data-ef-chat-wait] :is(.an3WzG_viewArea, [data-chat-flow]) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body[data-ef-surface-open] :is(.ef-chat-exit,.ef-chat-loading) { visibility: hidden; }
+.ef-chat-loading {
+  position:absolute; left:50%; top:42%; translate:-50% -50%; z-index:1;
+  display:flex; align-items:center; gap:12px;
+  color:var(--ef-text); font-size:13px; font-weight:600; letter-spacing:.08em;
+  white-space:nowrap; pointer-events:none; user-select:none;
+  padding:9px 15px; border-radius:2px; background:var(--ef-surface-hud);
+  box-shadow:inset 2px 0 var(--ef-mark),0 2px 10px #0001;
+}
+.ef-chat-loading > span { display:flex; gap:3px; transform:skewX(-22deg); }
+.ef-chat-loading i { width:4px; height:14px; background:var(--ef-mark); }
+.ef-chat-loading i:nth-child(2) { opacity:.7; animation-delay:110ms; }
+.ef-chat-loading i:nth-child(3) { opacity:.45; animation-delay:220ms; }
+@keyframes ef-load-signal {
+  0%, 70%, 100% { opacity:.25; transform:scaleY(.65); }
+  32% { opacity:1; transform:scaleY(1); }
+}
+body:not([data-ef-motion=reduced]) .ef-chat-loading i {
+  animation-name:ef-load-signal; animation-duration:1.15s;
+  animation-iteration-count:infinite; animation-timing-function:ease-in-out;
+}
+.ef-chat-exit, .ef-chat-exit * {
+  pointer-events: none !important;
+  animation: none !important;
+  transition: none !important;
+}
 /* Shell identity. The HUD never establishes a hit area over the conversation. */
 body[data-ef-enabled="1"] .mP3x-q_frame {
   --dsh-windows-content-radius: 0px !important;
@@ -1873,6 +1903,457 @@ body[data-ef-enabled="1"][data-ef-surface-open="1"]:not([data-ef-motion="reduced
 }
 
 
+    // --- src/terminal.js ---
+// Labels are independent of the host's localized, dynamically registered sections.
+const WATCH_ACTIONS = {
+  new:["新会话","New session"], agent:["Agent 预设","Agent presets"], palette:["切换配色","Color scheme"],
+  market:["插件市场","Marketplace"], model:["模型","Models"], archive:["归档","Archive"],
+  workspace:["工作区","Workspace"], theme:["终末地主题","Endfield"], account:["账号与余额","Account"],
+};
+function watchCardArt(kind) {
+  if (kind === "ridge") return "/endfield-theme/assets/img/business_card_topic_normal_2.png";
+  if (kind === "relay") return "/endfield-theme/assets/img/business_card_topic_normal_3.png";
+  return "/endfield-theme/assets/watch_sprites/business_card_topic_normal_1.png";
+}
+
+// Original Hermite tracks, packed into the bundle at build time. Retarget
+// size to a small scale delta so the native menus don't reflow during motion.
+const SHELL_CLIPS = {"dropdownlist_in":{"duration":0.13333,"tracks":[{"path":"<root>","property":"m_SizeDelta.y","keyframes":[{"t":0,"v":81.3445,"inSlope":0,"outSlope":0},{"t":0.13333,"v":250,"inSlope":0,"outSlope":0}]},{"path":"<root>","property":"m_Alpha","keyframes":[{"t":0,"v":0,"inSlope":0,"outSlope":0},{"t":0.13333,"v":1,"inSlope":0,"outSlope":0}]}]},"dropdownlist_out":{"duration":0.13333,"tracks":[{"path":"<root>","property":"m_SizeDelta.y","keyframes":[{"t":0,"v":250,"inSlope":0,"outSlope":0},{"t":0.13333,"v":81.3445,"inSlope":0,"outSlope":0}]},{"path":"<root>","property":"m_Alpha","keyframes":[{"t":0,"v":1,"inSlope":0,"outSlope":0},{"t":0.13333,"v":0,"inSlope":0,"outSlope":0}]}]},"common_toast_in":{"duration":0.25,"tracks":[{"path":"BgNode","property":"m_LocalScale.x","keyframes":[{"t":0,"v":0,"inSlope":0,"outSlope":0},{"t":0.25,"v":1,"inSlope":0,"outSlope":0}]}]},"common_toast_out":{"duration":0.16667,"tracks":[{"path":"BgNode","property":"m_LocalScale.x","keyframes":[{"t":0,"v":1,"inSlope":0,"outSlope":0},{"t":0.16667,"v":0,"inSlope":0,"outSlope":0}]}]},"mailcell_selected_in":{"duration":1,"tracks":[{"path":"Middle/Bg","property":"m_SizeDelta.y","keyframes":[{"t":0,"v":0,"inSlope":0,"outSlope":0},{"t":0.2,"v":0,"inSlope":0,"outSlope":0}]},{"path":"Middle/Left","property":"m_Alpha","keyframes":[{"t":0,"v":0,"inSlope":0,"outSlope":0},{"t":0.16667,"v":1,"inSlope":0,"outSlope":0}]},{"path":"Middle/Right/Deco03","property":"m_AnchoredPosition.x","keyframes":[{"t":0.1,"v":-149.5,"inSlope":0,"outSlope":0},{"t":0.93333,"v":-106.3,"inSlope":0,"outSlope":0}]},{"path":"Middle/Right/Deco03","property":"m_AnchoredPosition.y","keyframes":[{"t":0.1,"v":-53.5,"inSlope":0,"outSlope":0},{"t":0.93333,"v":-2.5,"inSlope":0,"outSlope":0}]},{"path":"Middle/Right/Deco04","property":"m_AnchoredPosition.x","keyframes":[{"t":0.1,"v":58.8,"inSlope":0,"outSlope":0},{"t":0.93333,"v":-35.6,"inSlope":0,"outSlope":0}]},{"path":"Middle/Right/Deco04","property":"m_AnchoredPosition.y","keyframes":[{"t":0.1,"v":112.9,"inSlope":0,"outSlope":0},{"t":0.93333,"v":-2.5,"inSlope":0,"outSlope":0}]},{"path":"Middle/Right/Deco05","property":"m_AnchoredPosition.x","keyframes":[{"t":0.1,"v":254,"inSlope":0,"outSlope":0},{"t":0.93333,"v":70.5,"inSlope":0,"outSlope":0}]},{"path":"Middle/Right/Deco","property":"m_AnchoredPosition.x","keyframes":[{"t":0.16667,"v":-162.8,"inSlope":0,"outSlope":0},{"t":1,"v":-115,"inSlope":0,"outSlope":0}]}]},"dialog_bottom_in":{"duration":0.66667,"tracks":[{"path":"Main/ImageBG/Bottom","property":"m_AnchoredPosition.y","keyframes":[{"t":0,"v":-35,"inSlope":0,"outSlope":0},{"t":0.66667,"v":245,"inSlope":0,"outSlope":0}]},{"path":"Main/BottomMid","property":"m_AnchoredPosition.y","keyframes":[{"t":0,"v":99,"inSlope":0,"outSlope":0},{"t":0.66667,"v":149,"inSlope":0,"outSlope":0}]},{"path":"Main/BottomMid","property":"m_Alpha","keyframes":[{"t":0,"v":0,"inSlope":0,"outSlope":0},{"t":0.66667,"v":1,"inSlope":0,"outSlope":0}]}]}};
+const shellSamples = new Map();
+function terminalFrames(name) {
+  if (shellSamples.has(name)) return shellSamples.get(name);
+  const clip = SHELL_CLIPS[name];
+  if (!clip) return null;
+  const toast = name.startsWith("common_toast");
+  const menu = name.startsWith("dropdown");
+  const curve = clip.tracks.find(t => t.property === (toast ? "m_LocalScale.x" : "m_Alpha"));
+  if (!curve) return null;
+  const keys = curve.keyframes;
+  const sample = time => Math.min(1,Math.max(0,evalHermiteTrack(keys,0,time)));
+  const frames = Array.from({length:13},(_,i)=>{
+    const p = sample(i*clip.duration/12);
+    if (name === "mailcell_selected_in") return {opacity:.6+.4*p,translate:(p-1)*4+"px 0"};
+    if (name === "dialog_bottom_in") return {opacity:p,translate:"0 "+(1-p)*8+"px"};
+    return {opacity:p, translate:"0 "+((1-p)*(menu ? -5 : 8))+"px",
+      scale:toast ? (.93+.07*p)+" 1" : "1 "+(.97+.03*p)};
+  });
+  const result = {frames,duration:Math.round(1000*clip.duration)};
+  shellSamples.set(name,result);
+  return result;
+}
+function buildTerminalStyles() {
+  return `
+@keyframes ef-signal { from { opacity: .24; scale: .7; } to { opacity: 1; scale: 1; } }
+@keyframes ef-receive { from { opacity: 0; translate: 0 5px; } }
+
+body[data-ef-enabled="1"] {
+  --ef-wash: color-mix(in srgb,var(--ef-text) 5%,transparent);
+  --ef-edge: color-mix(in srgb,var(--ef-text) 16%,transparent);
+  --ef-mark: #756800;
+  --ef-mono: 'EF-Bender', 'EF-HarmonyOS', sans-serif;
+}
+body[data-ef-scheme=dark] { --ef-mark: var(--ef-yellow); }
+body[data-ef-enabled="1"][data-ef-fonts=system] { --ef-mono: system-ui,sans-serif; }
+body[data-ef-enabled="1"] :is(.V4vHZW_scroll,.AnXs9G_options,.wtg9ga_root,.m2i3Fa_main,[role=listbox]) {
+  scrollbar-color:var(--ef-border-strong) transparent; scrollbar-width:thin;
+}
+body[data-ef-enabled="1"] .wnFoaW_projectRow {
+  color:var(--ef-text-dim); font-weight:600; letter-spacing:.035em;
+}
+body[data-ef-enabled="1"] .wnFoaW_sessionRow.wnFoaW_selected {
+  background:linear-gradient(95deg,color-mix(in srgb,var(--ef-yellow) 13%,transparent),var(--ef-wash)) !important;
+  box-shadow:inset 3px 0 var(--ef-yellow); color:var(--ef-text)!important;
+}
+/* Optimistic paint only. The tree's aria-selected, focus and actions
+   continue to belong to DSH until it commits the requested session. */
+body[data-ef-enabled="1"][data-ef-picking=press] .wnFoaW_sessionRow.wnFoaW_selected:not([data-ef-pressed]),
+body[data-ef-enabled="1"][data-ef-picking=open] .wnFoaW_sessionRow.wnFoaW_selected:not([data-ef-opening]) {
+  background:transparent !important; box-shadow:none; transition:none !important;
+}
+body[data-ef-enabled="1"][data-ef-picking=press] [data-ef-pressed],
+body[data-ef-enabled="1"][data-ef-picking=open] [data-ef-opening] {
+  color:var(--ef-text) !important;
+  background:color-mix(in srgb,var(--ef-yellow) 14%,var(--ef-surface-base)) !important;
+  box-shadow:inset 3px 0 var(--ef-yellow); transition:none !important;
+}
+body :is([data-ef-pressed],[data-ef-opening]) > .wnFoaW_slot {
+  position:relative; color:var(--ef-mark);
+}
+body :is([data-ef-pressed],[data-ef-opening]) > .wnFoaW_slot > * { opacity:0 !important; }
+body[data-ef-picking] :is([data-ef-pressed],[data-ef-opening]) > .wnFoaW_slot::before {
+  content:""; position:absolute; inset:0; margin:auto; width:16px; height:16px; pointer-events:none;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23ffec1f' stroke-width='4' stroke-dasharray='24 9 40 9'/%3E%3Cpath fill='%23ffec1f' d='M16 10L22 16 16 22 10 16Z'/%3E%3C/svg%3E");
+}
+body[data-ef-scheme=light][data-ef-picking] :is([data-ef-pressed],[data-ef-opening]) > .wnFoaW_slot::before {
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23756800' stroke-width='4' stroke-dasharray='24 9 40 9'/%3E%3Cpath fill='%23756800' d='M16 10L22 16 16 22 10 16Z'/%3E%3C/svg%3E");
+}
+@keyframes ef-session-spin { to { transform:rotate(360deg); } }
+body[data-ef-picking]:not([data-ef-motion=reduced]) :is([data-ef-pressed],[data-ef-opening]) > .wnFoaW_slot::before {
+  animation:ef-session-spin .84s linear infinite;
+}
+.ef-unfold-prime {
+  position:fixed; top:0; left:0; width:144px; height:150px; contain:strict;
+  overflow:hidden; pointer-events:none; opacity:.004; z-index:1;
+}
+.ef-unfold {
+  position:fixed; inset:0; pointer-events:none; z-index:4; overflow:hidden;
+}
+body[data-ef-surface-open] .ef-unfold { visibility:hidden; }
+.ef-unfold-field { position:absolute; overflow:hidden; contain:strict; }
+.ef-unfold-front {
+  position:absolute; width:480px; height:480px; margin:-240px;
+  will-change:transform,opacity; opacity:0;
+}
+.ef-unfold-source {
+  position:absolute; width:240px; height:80px; margin:-40px 0 0 -80px;
+  transform-origin:80px 40px; opacity:0;
+}
+body[data-ef-enabled="1"] .wnFoaW_time { font-family:var(--ef-mono); letter-spacing:.04em; }
+body[data-ef-enabled="1"] .an3WzG_crumbCurrent::before {
+  content:""; display:inline-block; vertical-align:-.14em; width:1.14em; height:1.14em; margin-inline-end:8px;
+  mask:url('/endfield-theme/assets/img/sns_icon_chat.png') center/contain no-repeat; background:currentColor;
+}
+body[data-ef-enabled="1"] :is(.LOmM4q_userRow ._0b_jRq_bubble,.LOmM4q_userRow [data-message-bubble]) {
+  border-radius:8px 2px 8px 8px; background:var(--ef-wash)!important;
+  box-shadow:inset -2px 0 var(--ef-border-strong),inset 0 0 0 1px var(--ef-border);
+}
+body[data-ef-enabled="1"] .GRA1Wq_markdown { line-height:1.72; }
+body[data-ef-enabled="1"] .GRA1Wq_markdown :is(h1,h2,h3) { line-height:1.42; font-weight:700; letter-spacing:.012em; }
+body[data-ef-enabled="1"] .GRA1Wq_markdown blockquote {
+  margin-inline:0; padding:6px 16px; background:var(--ef-wash); color:var(--ef-text);
+  border-inline-start:3px solid var(--ef-mark);
+}
+body[data-ef-enabled="1"] .GRA1Wq_markdown :is(td,th) { border-color:var(--ef-edge); padding:7px 12px; }
+body[data-ef-enabled="1"] .GRA1Wq_markdown th { background:var(--ef-wash); text-align:start; }
+body[data-ef-enabled="1"] :is(.AhNOcG_card,.hKdVjq_ioCard,.cr4P6W_ioCard) {
+  border:1px solid var(--ef-edge); border-radius:4px; background:var(--ef-surface-panel);
+}
+body[data-ef-enabled="1"] .AhNOcG_card pre { border:none; }
+body[data-ef-enabled="1"] .AhNOcG_banner {
+  background:var(--ef-wash); border-bottom:1px solid var(--ef-border); font:600 13px var(--ef-mono);
+}
+body[data-ef-enabled="1"] :is(.VJlF5q_thinkBody,.xXe6ja_reasoning,.xMeOpW_reasoning) {
+  border-inline-start:1px dashed var(--ef-border-strong); padding-inline-start:14px; color:var(--ef-text-dim);
+}
+body[data-ef-enabled="1"] :is(.hKdVjq_summary,.cr4P6W_summary,.iFrn8G_summary,.VJlF5q_summary) {
+  background:linear-gradient(100deg,var(--ef-wash),transparent); border-radius:2px;
+  box-shadow:inset 2px 0 var(--ef-edge); padding:5px 10px;
+}
+body[data-ef-enabled="1"] :is(.hKdVjq_summary,.cr4P6W_summary,.iFrn8G_summary,.VJlF5q_summary):is(:hover,[aria-expanded=true]) {
+  background-color:var(--ef-wash); box-shadow:inset 2px 0 var(--ef-yellow);
+}
+body[data-ef-enabled="1"] :is(.hKdVjq_errorSummary,.cr4P6W_errorSummary,.LOmM4q_turnErrorMessage,.m2i3Fa_error) {
+  border-inline-start:3px solid var(--ef-bad); padding-inline-start:10px;
+}
+body[data-ef-enabled="1"] .V4vHZW_runningText::before {
+  content:""; display:inline-block; width:14px; height:14px; vertical-align:-2px; margin-inline-end:6px;
+  mask:url('/endfield-theme/assets/img/sns_icon_task.png') center/contain no-repeat; background:var(--ef-mark);
+}
+/* Each provider can return null on mount. The slot anchors exist before
+   their controls do, so reserve the track and baseline from the first paint. */
+body[data-ef-enabled="1"] [data-content-phase]:not([data-content-phase=hero]) [data-composer-dock] {
+  box-sizing:border-box; width:100%; min-width:0; flex-wrap:nowrap;
+  min-height:calc(32px + var(--dsh-content-font-delta-secondary,0px));
+  container:ef-dock / inline-size;
+  align-items:center; font-variant-numeric:tabular-nums;
+}
+body[data-ef-enabled="1"] [data-composer-dock] > :is([data-slot="conversation.composer.dock"],[data-ef-stats-copy]) {
+  display:flex !important; align-items:center; gap:8px;
+  min-width:0; max-width:100%; opacity:1;
+}
+body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-composer-dock] > [data-slot="conversation.composer.dock"] {
+  transition:opacity 310ms cubic-bezier(.32,.04,.26,1);
+}
+body[data-ef-enabled="1"] [data-ef-chat-wait] [data-composer-dock] > [data-slot="conversation.composer.dock"],
+body[data-ef-enabled="1"] [data-composer-dock] > [data-slot][data-ef-stats-pending] {
+  visibility:hidden; opacity:0; transition:none;
+}
+/* DSH's list items have display:contents. Place the controls directly,
+   leaving the middle track free when the cost module registers late. */
+body[data-ef-enabled="1"] [data-composer-dock] > :is([data-slot="conversation.composer.dock"],[data-ef-stats-copy]):has([data-plugin*="dsh-plugin-save-token"],.st-strip) {
+  display:grid !important; width:1114px; max-width:100%; gap:0 8px;
+  grid-template-columns:minmax(0,164fr) minmax(0,194fr) minmax(0,388fr) minmax(0,344fr);
+  grid-template-areas:"activity usage cost saver";
+  grid-auto-flow:column; grid-auto-columns:auto;
+  grid-template-rows:calc(26px + var(--dsh-content-font-delta-secondary,0px));
+}
+body[data-ef-enabled="1"] [data-composer-dock] [data-composer-stat=activity] { grid-area:activity; }
+body[data-ef-enabled="1"] [data-composer-dock] [data-composer-stat=usage] { grid-area:usage; }
+body[data-ef-enabled="1"] [data-composer-dock] :is(.cm-dp,.cm-dp-status) { grid-area:cost; }
+body[data-ef-enabled="1"] [data-composer-dock] :is(.cm-dp,.cm-dl,.cm-dp-status) {
+  box-sizing:border-box; min-width:0; max-width:100%; white-space:nowrap;
+  text-overflow:ellipsis; overflow:hidden; font-variant-numeric:tabular-nums;
+}
+body[data-ef-enabled="1"] [data-composer-dock] .st-strip {
+  grid-area:saver; box-sizing:border-box; margin:0; padding:2px 10px;
+  gap:10px; line-height:18px; white-space:nowrap; flex-wrap:nowrap;
+  justify-content:flex-start; align-items:center; min-width:0;
+  overflow-x:auto; scrollbar-width:none; pointer-events:auto;
+}
+body[data-ef-enabled="1"] [data-composer-dock] .st-strip > span { flex:none; }
+@container ef-dock (max-width:1080px) {
+  body[data-ef-enabled="1"] [data-composer-dock] > :is([data-slot="conversation.composer.dock"],[data-ef-stats-copy]):has([data-plugin*="dsh-plugin-save-token"],.st-strip) {
+    width:748px; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
+    grid-template-areas:"activity usage" "cost saver";
+    grid-template-rows:repeat(2,calc(25px + var(--dsh-content-font-delta-secondary,0px)));
+    justify-items:center;
+  }
+}
+@container ef-dock (max-width:740px) {
+  body[data-ef-enabled="1"] [data-composer-dock] .st-strip { padding:2px 6px; gap:6px; }
+  body[data-ef-enabled="1"] [data-composer-dock] .st-strip > span:first-child { display:none; }
+}
+
+body[data-ef-enabled="1"] .GRgSLq_card {
+  position:relative; border-radius:7px 2px 7px 2px!important;
+  background-image:linear-gradient(105deg,transparent 65%,var(--ef-wash))!important;
+}
+body[data-ef-enabled="1"] .GRgSLq_card::after {
+  content:""; pointer-events:none; position:absolute; inset:auto 8px -1px; height:2px;
+  background:var(--ef-yellow); transform:scaleX(0); transform-origin:left;
+}
+body[data-ef-enabled="1"] .GRgSLq_card:focus-within {
+  box-shadow:0 6px 15px #0002!important;
+}
+body[data-ef-enabled="1"] .GRgSLq_card:focus-within::after { transform:scaleX(1); }
+body[data-ef-enabled="1"] .GRgSLq_row {
+  background:url('/endfield-theme/assets/img/common_deco_gradient_line.png') top left/100% 1px no-repeat;
+}
+body[data-ef-enabled="1"] .GRgSLq_primary:not(:disabled) {
+  background-image:url('/endfield-theme/assets/img/setting_btn_active.png')!important;
+  background-size:cover!important; box-shadow:0 2px 0 #0003;
+}
+body[data-ef-enabled="1"] .GRgSLq_primary:has(.GRgSLq_sendingSpinner) { background:#ddd!important; }
+body[data-ef-enabled="1"] :is(.EEnIVa_card,.LOmM4q_fileCard,.jrmgQW_modelRow,.m2i3Fa_card,.V7pFBG_approval) {
+  border-radius:4px; box-shadow:inset 0 0 0 1px var(--ef-edge); background-color:var(--ef-surface-elevated);
+}
+body[data-ef-enabled="1"] :is(.m2i3Fa_card,.jrmgQW_modelRow,.EEnIVa_card):is(:hover,:focus-within) {
+  box-shadow:inset 3px 0 var(--ef-yellow),inset 0 0 0 1px var(--ef-border-strong);
+}
+body[data-ef-enabled="1"] .m2i3Fa_card {
+  background-image:linear-gradient(90deg,var(--ef-surface-elevated) 58%,transparent),url('/endfield-theme/assets/img/bg_prts_item.png');
+  background-repeat:no-repeat; background-position:right; background-size:100% 100%,auto 100%;
+}
+body[data-ef-enabled="1"] :is(.m2i3Fa_search,.AnXs9G_options input[type=search]) {
+  border-radius:2px; background:var(--ef-wash); border:1px solid var(--ef-edge);
+}
+body[data-ef-enabled="1"] :is(.EEnIVa_progressBar,.yTDIAG_progressBar) { background:var(--ef-yellow); }
+body[data-ef-enabled="1"] .mwbuSa_wrap {
+  outline:1px dashed var(--ef-yellow); outline-offset:-10px; background:color-mix(in srgb,var(--ef-surface-base) 89%,transparent);
+}
+body[data-ef-enabled="1"] .n-Yh7q_gallery { background-color:#101215ee; }
+body[data-ef-enabled="1"] :is([role=menuitem],[role=option]):is(:hover,:focus-visible,[aria-selected=true]) {
+  background-color:var(--ef-wash); box-shadow:inset 3px 0 var(--ef-yellow);
+}
+body[data-ef-enabled="1"] :is(.eHXGia_bubble,[role=tooltip]) {
+  border-radius:2px; background:#191b1f; color:#eee; box-shadow:inset 2px 0 var(--ef-yellow),0 3px 9px #0002;
+}
+body[data-ef-enabled="1"] .IeL-4W_toast {
+  background:linear-gradient(100deg,#16171af7,#191b1ee8),url('/endfield-theme/assets/img/bg_mail_strip.png') center/cover;
+  color:#fafafa; border-radius:3px; box-shadow:inset 3px 0 var(--ef-yellow),0 6px 20px #0002;
+}
+body[data-ef-enabled="1"] .IeL-4W_toast::after {
+  content:""; width:32px; height:14px; opacity:.52; background:url('/endfield-theme/assets/img/deco_mail_barcode_icon.png') center/contain no-repeat;
+}
+body[data-ef-enabled="1"] :is(.m2i3Fa_dialog,.V7pFBG_approval,.Zf6DNq_card) {
+  background-image:linear-gradient(110deg,var(--ef-surface-panel) 58%,transparent),url('/endfield-theme/assets/img/deco_settings_bg_contour.png');
+  background-size:cover,auto 80px; background-position:right top; background-repeat:no-repeat;
+}
+body[data-ef-plate=plain] .AnXs9G_panel[data-ef-radial-open="1"] { background:var(--ef-surface-base)!important; }
+body[data-ef-plate=scene] .AnXs9G_panel[data-ef-radial-open="1"] {
+  background:linear-gradient(115deg,var(--ef-gs-tint),color-mix(in srgb,var(--ef-surface-base) 48%,transparent)),
+    var(--ef-current-scene,url('/endfield-theme/assets/img/bg_loading_dijiang_1.png')) center/cover var(--ef-surface-base)!important;
+}
+body[data-ef-plate] .AnXs9G_panel[data-ef-watch-home]:not([data-ef-mixing]):not(:has(> [data-ef-opaque])) {background:transparent!important;}
+body[data-ef-enabled="1"] .AnXs9G_options :is(input:not([type]),input[type=text],input[type=number],select,textarea) {
+  color:var(--ef-text); background-color:var(--ef-surface-base); border:1px solid var(--ef-edge); border-radius:3px;
+}
+body[data-ef-enabled="1"] .AnXs9G_options :is(input,select,textarea):focus-visible { outline:2px solid var(--ef-mark); outline-offset:2px; }
+body[data-ef-enabled="1"] .AnXs9G_options :is(input[type=range],input[type=checkbox],input[type=radio]) { accent-color:var(--ef-mark); }
+.ef-pref-row select { min-height:32px; min-width:min(45%,180px); padding-inline:10px; font:inherit; }
+.ef-id-preview {
+  display:flex; align-items:center; gap:14px; padding:14px 18px; color:white; border-radius:4px;
+  background-size:cover; background-position:center; max-width:480px; box-shadow:inset 3px 0 #ffec1f;
+}
+.ef-id-preview img { width:56px; height:56px; border-radius:4px; object-fit:cover; }
+.ef-id-preview div { min-width:0; }
+.ef-id-preview strong { display:block; font-size:20px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ef-id-preview small,.ef-id-preview span { font:700 12px var(--ef-mono); letter-spacing:.14em; }
+.ef-id-preview span { margin-inline-start:auto; color:#ffec1f; }
+.ef-ugui-op-meta { min-width:0; }
+.ef-ugui-op-uid, .ef-map-help { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ef-map-help { max-width:390px; margin-inline:auto; }
+.ef-ugui-op-uid { max-width:204px; }
+.ef-ugui-banner-tabs[data-count="2"][data-tab-index="0"]::after { transform:none; }
+.ef-ugui-banner-tabs[data-count="2"][data-tab-index="1"]::after { transform:translateX(calc(100% + 4px)); }
+.ef-ugui-banner-tabs[data-count="1"]::after { width:100%; transform:none; }
+.ef-pref-group[data-pref-group=mediaGroup] { content-visibility:auto; contain-intrinsic-block-size:auto 766px; }
+.ef-pref-group[data-pref-group=hotkeys] { content-visibility:auto; contain-intrinsic-block-size:auto 298px; }
+.ef-survey .ef-scale { width:78px; box-sizing:border-box; contain:layout paint; }
+.ef-ugui-op-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:205px; }
+.ef-ugui-banner-tabs[data-count="3"] { gap:0; }
+.ef-ugui-banner-tabs[data-count="3"] .ef-ugui-btab:not(.ef-ugui-next) { flex:1 1 0; min-width:0; padding:0; font-size:18px; }
+.ef-ugui-banner-tabs[data-count="3"]::after { width:calc(100% / 3); transform:none; }
+.ef-ugui-banner-tabs[data-count="3"][data-paged=true]::after { width:calc((100% - 74px) / 3); }
+.ef-ugui-banner-tabs[data-count="3"][data-mode=settings]::after { transform:translateX(100%); }
+.ef-ugui-banner-tabs[data-count="3"][data-mode=plugins]::after { transform:translateX(200%); }
+.ef-ugui-tile-label .ef-ugui-text > span { text-wrap:balance; text-overflow:clip!important; }
+.ef-ugui-tile-label .ef-ugui-text { white-space:normal!important; }
+.ef-survey { position:absolute; inset:0; pointer-events:none; color:#fff; font:700 13px 'EF-Bender',sans-serif; letter-spacing:.08em; }
+.ef-survey svg { width:100%; height:100%; overflow:visible; }
+.ef-survey .ef-scale { position:absolute; left:50%; top:75%; translate:-50%; padding:2px 9px; color:#fafafa; background:#0b1318ad; }
+.ef-survey .ef-scale::before { content:""; display:block; height:4px; border:1px solid #eee; border-top:0; margin-bottom:3px; }
+.ef-orbit-lines { opacity:0; pointer-events:none; }
+.ef-ugui-center-map[data-view=orbit] .ef-orbit-lines { opacity:.85; }
+.ef-ugui-center-map[data-view=orbit] .ef-ground-grid { opacity:0; }
+.ef-map-pin[data-status=busy] .ef-map-base { outline:2px solid #fff6; outline-offset:5px; }
+.ef-map-pin[data-status=waiting] .ef-map-mast span { background:#ffaf49; color:#151515; }
+.ef-map-pin[data-status=failure] .ef-map-mast span { background:#ff5458; color:#151515; }
+.ef-map-pin[data-status=pinned] .ef-map-mast span::after { content:" ◆"; }
+.ef-scenery[data-scene=prts] { --ef-veil:rgba(13,16,20,.4)!important; }
+body[data-ef-scheme=light] .ef-scenery[data-scene=prts] { --ef-veil:rgba(243,243,243,.72)!important; }
+.ef-scenery::before {
+  content:""; position:absolute; inset:0; z-index:1; opacity:0;
+  background:repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 5px);
+}
+body:not([data-ef-motion=reduced]) .ef-scenery::before { transition:opacity 230ms; }
+.ef-scenery[data-scene=prts]::before { opacity:.2; }
+body[data-ef-enabled="1"] .ef-scenery::after {
+  background:linear-gradient(0deg,rgb(var(--ef-base)) 0%,rgba(var(--ef-base),.83) 16%,rgba(var(--ef-base),.34) 42%,transparent 77%),
+    radial-gradient(ellipse 66% 60% at 18% 24%,var(--ef-veil),transparent 90%);
+}
+body[data-ef-enabled="1"] .ef-hero-emblem .ef-place {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--ef-surface-base) 88%,transparent),transparent);
+  border-inline-start:3px solid var(--ef-yellow); padding:8px 20px 8px 10px;
+}
+body[data-ef-enabled="1"] .ef-place .ef-place-meta[data-old] { left:46px; }
+@media (prefers-reduced-motion:no-preference) {
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.ef-ground-grid,.ef-orbit-lines,.ef-survey .ef-scale) { transition:opacity 210ms; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .GRgSLq_card::after { transition:transform .21s var(--ef-ease-out); }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_primary,.GRgSLq_select,.hKdVjq_summary,.cr4P6W_summary,.VJlF5q_summary,.m2i3Fa_card,.jrmgQW_modelRow,.EEnIVa_card,.ef-pref-action,.AhNOcG_copyButton,[role=option]) {
+    transition:background-color 140ms,color 140ms,box-shadow 170ms,scale 130ms var(--ef-ease-out);
+  }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_primary,.ef-pref-action,.AhNOcG_copyButton,.GRgSLq_add):active { scale:.95; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_pending,.mwbuSa_wrap,.ef-id-preview,.n-Yh7q_gallery,.EEnIVa_card,.VJlF5q_thinkBody,.hKdVjq_bodyWrap,.cr4P6W_bodyWrap) { animation:ef-receive .18s var(--ef-ease-out); }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]):not([data-ef-surface-open]) .V4vHZW_runningText::before { animation:ef-signal .86s ease-in-out infinite alternate; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-wpc-overlay:not([data-ef-parked]) .ef-map-pin[data-status=busy] .ef-map-base { animation:ef-signal .92s ease-in-out infinite alternate; }
+}
+/* Keep native per-turn collapsing, approvals and copy targets intact. */
+body[data-ef-enabled="1"] [data-turn-process-member]:not([data-turn-process-hidden]) {
+  border-inline-start:1px solid var(--ef-edge); padding-inline-start:12px;
+}
+body[data-ef-enabled="1"] [data-chat-call-id] :is([data-tool],[data-program-call]) {
+  --ef-operation:var(--ef-border-strong);
+  border-inline-start:2px solid var(--ef-operation); padding-inline-start:7px;
+}
+body[data-ef-enabled="1"] [data-chat-call-id] :is([data-tool],[data-program-call])[data-state=running] {
+  --ef-operation:var(--ef-yellow); background:linear-gradient(90deg,var(--ef-wash),transparent);
+}
+body[data-ef-enabled="1"] [data-chat-call-id] :is([data-error=true],[data-state=error],[data-state=failed]) { --ef-operation:var(--ef-bad); }
+body[data-ef-enabled="1"] [data-chat-call-id] :is([data-state=success],[data-state=completed]) { --ef-operation:color-mix(in srgb,var(--ef-ok) 65%,var(--ef-border)); }
+body[data-ef-enabled="1"] [data-chat-call-id] :is(.hKdVjq_summary,.cr4P6W_summary) { box-shadow:none; }
+body[data-ef-fonts=full] :is(.AhNOcG_content, .cr4P6W_ioText, .hKdVjq_codeBody, .GRA1Wq_markdown pre) :is(code,pre) { font-family:'EF-Code',monospace; }
+body[data-ef-enabled="1"] [data-message-bubble] {
+  border-radius:8px 2px 8px 8px; background-color:var(--ef-wash);
+  box-shadow:inset -2px 0 var(--ef-edge),inset 0 0 0 1px var(--ef-border);
+}
+body[data-ef-enabled="1"] .LOmM4q_userStack {
+  padding-inline-end:42px; position:relative;
+}
+body[data-ef-enabled="1"] .LOmM4q_userStack::after {
+  content:""; position:absolute; right:0; top:0; width:32px; height:32px;
+  background:var(--ef-portrait,var(--ef-account-portrait,url('/endfield-theme/assets/img/avatar_operator.png'))) center/cover;
+  border-radius:4px; pointer-events:none;
+}
+.ef-terminal-busy {
+  display:flex; align-items:center; gap:7px; position:absolute; right:calc(100% + 14px);
+  height:19px; padding:0 8px; white-space:nowrap; font:600 11px var(--ef-mono);
+  pointer-events:none; letter-spacing:.04em; background:var(--ef-wash); opacity:0;
+}
+.ef-terminal-busy[data-live] { opacity:1; }
+.ef-terminal-busy::before { content:""; width:7px; height:7px; background:var(--ef-yellow); transform:rotate(45deg); }
+.ef-terminal-busy[data-live=approval]::before { background:var(--ef-warn); }
+.ef-terminal-busy::after { content:""; position:absolute; inset:auto 0 0; height:1px; background:url('/endfield-theme/assets/img/common_deco_link_line.png') left/100% 100%; }
+body[data-ef-scheme=dark] .ef-landscape[data-scene=prts] { filter:invert(1); }
+.ef-foreground { position:absolute; inset:0; opacity:0; pointer-events:none; }
+.ef-foreground[data-active=true] { opacity:1; }
+.ef-foreground img { width:100%; height:100%; object-fit:cover; opacity:0; }
+.ef-foreground img[data-ready] { opacity:1; }
+/* Host controls retain their native states, semantics and hit boxes. */
+body[data-ef-enabled="1"] :is(.YND1Ca_dialog,.KGxpjW_card,._4xPJAW_surface,.DONvYq_field,.dqzJAG_wrap,.O0EOaW_button) {
+  border-radius:4px;
+}
+body[data-ef-enabled="1"] .YND1Ca_dialog {
+  background:var(--ef-surface-panel); border:1px solid var(--ef-edge); box-shadow:0 12px 36px #0003;
+}
+body[data-ef-enabled="1"] .YND1Ca_header {
+  background:linear-gradient(110deg,var(--ef-surface-panel) 50%,transparent),url('/endfield-theme/assets/img/deco_settings_bg_contour.png') right center/auto 100% no-repeat;
+}
+body[data-ef-enabled="1"] .YND1Ca_footer { border-top:1px solid var(--ef-edge); }
+body[data-ef-enabled="1"] :is(.PoE2lq_switch,.PoE2lq_thumb,.VgtyVW_control,.VgtyVW_indicator,.VgtyVW_tab,.PbX5Va_key) {
+  border-radius:2px;
+}
+body[data-ef-enabled="1"] :is(.PoE2lq_switch[aria-checked=true],.VgtyVW_indicator,.O0EOaW_button.O0EOaW_primary:not(:disabled,.YND1Ca_warning,[data-danger])) {
+  background:var(--ef-yellow) url('/endfield-theme/assets/img/setting_btn_active.png') center/cover; color:#16171a;
+}
+body[data-ef-enabled="1"] .VgtyVW_tab[aria-selected=true] { color:#16171a; font-weight:600; }
+body[data-ef-enabled="1"] .PoE2lq_switch[aria-checked=true] .PoE2lq_thumb { background:#16171a; }
+body[data-ef-enabled="1"] .xfoxfW_checkbox input:checked { background:var(--ef-text); border-color:var(--ef-text); }
+body[data-ef-enabled="1"] .xfoxfW_control :is(.xfoxfW_mark,.xfoxfW_dash) { color:var(--ef-surface-base); }
+body[data-ef-enabled="1"] ._4xPJAW_material { background:var(--ef-surface-elevated); backdrop-filter:none; border:1px solid var(--ef-edge); }
+body[data-ef-enabled="1"] :is(.i9XceG_selected,.i9XceG_item:not(.i9XceG_danger):hover) { box-shadow:inset 3px 0 var(--ef-yellow); }
+body[data-ef-enabled="1"] .i9XceG_danger { color:var(--ef-bad); }
+body[data-ef-enabled="1"] .YktDMq_block { background:var(--ef-surface-base); border:1px solid var(--ef-edge); border-radius:3px; }
+body[data-ef-enabled="1"] .YktDMq_header { background:var(--ef-wash); border-bottom:1px solid var(--ef-border); }
+body[data-ef-fonts=full] :is(.YktDMq_command,.YktDMq_output,.YktDMq_cwd) { font-family:'EF-Code',monospace; }
+body[data-ef-enabled="1"] .hE4tRW_durationNumber { font-family:var(--ef-mono); font-variant-numeric:tabular-nums; }
+body[data-ef-enabled="1"] :is(.DONvYq_field,.dqzJAG_wrap):focus-within { box-shadow:inset 0 -2px var(--ef-yellow); }
+body[data-ef-enabled="1"] .IeL-4W_toast { animation-name:IeL-4W_dsh-toast-fade; animation-duration:1s; animation-delay:var(--dsh-toast-hold,3s); animation-fill-mode:forwards; }
+@media (prefers-reduced-motion:no-preference) {
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.PoE2lq_thumb,.VgtyVW_indicator,.xfoxfW_control input,.O0EOaW_button,.PoE2lq_switch,.DONvYq_field,.dqzJAG_wrap) {
+    transition:transform 185ms var(--ef-ease-out),color 135ms,background-color 150ms,box-shadow 160ms,border-color 140ms;
+  }
+}
+body[data-ef-motion=reduced] :is(.PoE2lq_thumb,.VgtyVW_indicator,.VgtyVW_tab) { transition:none; }
+.ef-archive-legend {
+  position:absolute; top:10%; right:6%; color:var(--ef-text); opacity:0; z-index:1;
+  display:grid; grid-template-columns:auto auto; column-gap:18px; align-items:center;
+  text-align:end; font:700 12px var(--ef-mono); letter-spacing:.13em;
+}
+.ef-archive-legend span:first-child { font:700 33px var(--ef-mono); letter-spacing:.08em; }
+.ef-archive-legend i { height:4px; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 5px); }
+.ef-archive-legend small { font:700 9px var(--ef-mono); letter-spacing:.15em; }
+.ef-archive-legend::before { content:""; position:absolute; inset:-7px -12px auto auto; width:12px; height:12px; background:url('/endfield-theme/assets/img/deco_hudmode_line01.png') center/contain; }
+.ef-archive-legend::after { content:""; position:absolute; left:-30px; top:11px; width:14px; height:14px; background:var(--ef-yellow); transform:rotate(45deg); }
+.ef-scenery[data-scene=prts] .ef-archive-legend { opacity:.78; }
+body:not([data-ef-motion=reduced]) .ef-archive-legend { transition:opacity 280ms var(--ef-ease-out); }
+@container (max-width:660px) { .ef-archive-legend { display:none; } }
+@container (max-height:480px) { .ef-archive-legend { display:none; } }
+body[data-ef-enabled="1"] .ef-hud-titlebar-cluster { color:var(--ef-text); }
+body[data-ef-plate=scene] .AnXs9G_nav { background:color-mix(in srgb,var(--ef-surface-base) 86%,transparent); }
+.ef-ugui-banner-tabs[data-count="3"] .ef-ugui-next:disabled { margin-left:0; }
+.ef-map-list { mask:url('/endfield-theme/assets/img/bg_sns_mask.png') center/100% 100%,linear-gradient(#000c,#000c); }
+@media (max-width:840px) { .ef-terminal-busy { display:none; } }
+@media (max-width:650px) {
+  body[data-ef-enabled="1"] .LOmM4q_userStack { padding-inline-end:0; }
+  body[data-ef-enabled="1"] .LOmM4q_userStack::after { display:none; }
+  body[data-ef-enabled="1"] .ef-hero-emblem .ef-place { padding-inline:5px; gap:5px; }
+  .ef-place-copy strong { font-size:clamp(16px,4vw,24px); }
+  .ef-place-en { max-width:32vw; overflow:hidden; text-overflow:ellipsis; }
+}
+@keyframes ef-scene-arrival { from { scale:1.035; } to { scale:1; } }
+@media (prefers-reduced-motion:no-preference) {
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.ef-terminal-busy,.ef-foreground,.ef-foreground img) { transition:opacity .24s; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-scenery[data-drift=on] .ef-landscape[data-ready] {
+    animation:ef-scene-arrival 3.2s cubic-bezier(.17,.7,.24,1) both;
+  }
+  body[data-ef-surface-open] .ef-landscape { animation-play-state:paused!important; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-chat-call-id] :is([data-tool],[data-program-call]) { transition:border-color 170ms; }
+}
+`;
+}
+
+
     // --- src/shell-motion.js ---
 // Only rare, whole-layout edits need an old and new compositor frame.
 // Sliders, stream updates and Watch navigation never snapshot the document.
@@ -1923,65 +2404,744 @@ function makeAppearanceTransition(ReactDOM) {
   return { swap, release, queued: () => !!pending };
 }
 
-// Work on the native scroll surface, never the fixed titlebar or the editor.
-// A navigation intent fades the old surface slightly. Only a committed host
-// session/phase change reveals the new surface. Cancelled actions recover too.
-function bindConversationMotion() {
+// Keep a single compositor layer per kind, regardless of history length.
+// The avatar and bubble ride together; short-lived process notes clear first.
+const chatRowSelector = "[data-chat-node-key],[data-chat-group-key][data-step-process]";
+const chatExitFadeMs = {reply:220, user:195, process:155};
+function chatExitPart(row) {
+  const kind = row.dataset.chatFlowKind;
+  if (kind === "user" || kind === "steering" || kind === "input-message") return "user";
+  if (row.hasAttribute("data-step-process") || row.hasAttribute("data-turn-process-member") ||
+      row.dataset.chatGroupPart === "reasoning" ||
+      /^(turn-process|tool-call|tool-result|reasoning|compaction-progress)$/.test(kind)) return "process";
+  return "reply";
+}
+
+// The host can replace the chat synchronously on click. Keep only the
+// visible rows for the exit, without delaying or replaying the native event.
+function snapshotChat(pane, view, unfolding) {
+  if (!view || pane.dataset.contentPhase !== "active") return null;
+  const scroll = view.closest("[data-conversation-scroll],.an3WzG_scrollBody");
+  if (!scroll) return null;
+  const bounds = scroll.getBoundingClientRect();
+  const bottom = Math.min(bounds.bottom, scroll.querySelector("[data-composer-seat]")?.getBoundingClientRect().top ?? bounds.bottom);
+  if (bottom <= bounds.top) return null;
+  const layer = document.createElement("div");
+  layer.inert = true;
+  layer.setAttribute("aria-hidden","true");
+  layer.className = "ef-chat-exit";
+  layer.style.cssText = "position:fixed;pointer-events:none;overflow:clip;contain:layout style size;z-index:1;"
+    + "left:"+bounds.left+"px;top:"+bounds.top+"px;width:"+bounds.width+"px;height:"+(bottom-bounds.top)+"px";
+  // If another card is activated during the wipe, only take the part
+  // already visible. Otherwise a full intermediate reply flashes on exit.
+  if (unfolding) {
+    const {x,y,painted} = unfolding;
+    layer.style.clipPath = "circle("+painted+"px at "+
+      (x-bounds.left)+"px "+(y-bounds.top)+"px)";
+  }
+  // Keep the moving layer edges outside the stationary viewport clip.
+  // Fractional intersections here otherwise need a new antialiasing pass.
+  const bleed = 18;
+  const origin = {left:bounds.left-bleed, top:bounds.top-bleed};
+  const strips = new Map(), scrollOffsets = [];
+  const style = getComputedStyle(view);
+  layer.style.setProperty("--dsh-chat-content-width",style.getPropertyValue("--dsh-chat-content-width"));
+  layer.style.font = style.font;
+  layer.style.color = style.color;
+  const rows = view.querySelectorAll(chatRowSelector);
+  let budget = 1000;
+  // Seek to the visible region before spending the copy budget on tokens
+  // or paragraphs. Preserve the space and collapsed margins of the prefix.
+  function visibleWindow(source, target) {
+    const lines = source.children;
+    const firstAt = y => {
+      let lo = 0, hi = lines.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (lines[mid].getBoundingClientRect().bottom < y) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const index = Math.max(0, firstAt(bounds.top) - 2);
+    const end = lines[firstAt(bottom) + 2];
+    if (!index) return [source.firstChild, end];
+    const first = lines[index], prev = lines[index-1];
+    const gap = document.createElement("span");
+    const top = lines[0].getBoundingClientRect().top;
+    gap.style.cssText = "display:block;flex:none";
+    if (source.matches("pre,code,pre > span")) {
+      gap.style.height = (first.getBoundingClientRect().top - top)+"px";
+    } else {
+      gap.style.height = (prev.getBoundingClientRect().bottom - top)+"px";
+      gap.style.marginTop = getComputedStyle(lines[0]).marginTop;
+      gap.style.marginBottom = getComputedStyle(prev).marginBottom;
+      if (source.localName === "ol") target.start = source.start + (source.reversed ? -index : index);
+    }
+    target.append(gap);
+    return [first, end];
+  }
+  function place(item,rect,origin) {
+    Object.assign(item.style,{position:"absolute",boxSizing:"border-box",margin:"0",transform:"none",translate:"none",
+      top:(rect.top-origin.top)+"px",left:(rect.left-origin.left)+"px",width:rect.width+"px"});
+  }
+  // Process groups have their own scrollport and inter-row gaps. Recreating
+  // their entire list would scroll back to the first step on the exit frame.
+  function copyProcess(content, target) {
+    const box = content.parentElement.getBoundingClientRect();
+    Object.assign(target.style,{position:"relative",overflow:"clip",height:box.height+"px"});
+    const top = Math.max(bounds.top,box.top);
+    const end = Math.min(bottom,box.bottom);
+    if (top >= end) return target;
+    for (const child of content.children) {
+      if (budget <= 0) break;
+      const rect = child.getBoundingClientRect();
+      if (!rect.height || rect.bottom <= top) continue;
+      if (rect.top >= end) break;
+      const item = copy(child);
+      if (!item) continue;
+      place(item,rect,box);
+      target.append(item);
+    }
+    return target;
+  }
+  // Avoid deep clones, custom element constructors, IDs, media requests,
+  // form controls and host data hooks in this inert, short-lived paint layer.
+  function copy(node) {
+    if (--budget < 0) return null;
+    if (node.nodeType === 3) return node.cloneNode();
+    if (node.nodeType !== 1 || node.hidden || node.localName.includes("-") ||
+        node.matches("script,style,link,iframe,object,embed,audio,video,input,textarea,select,source,image,use")) return null;
+    if (node.localName === "img" && (!node.complete || !node.currentSrc)) return null;
+    const el = document.createElementNS(node.namespaceURI,node.localName);
+    for (const attr of node.attributes) {
+      if (/^(class|style|dir|width|height|start|reversed|viewBox|d|points|fill|stroke|stroke-width|data-plugin|data-message-bubble|data-chat-flow-kind|data-chat-group-part|data-turn-process-member|data-turn-process-hidden)$/.test(attr.name))
+        el.setAttribute(attr.name,attr.value);
+    }
+    // Keep the original block and its margins, list counters and sibling
+    // selectors. A plain height-only div loses every preceding paragraph gap.
+    if (node.childElementCount && /^(P|DIV|LI|PRE|TABLE|SECTION|BLOCKQUOTE)$/.test(node.tagName)) {
+      const rect = node.getBoundingClientRect();
+      if (rect.height && (rect.bottom <= bounds.top || rect.top >= bottom)) {
+        Object.assign(el.style,{boxSizing:"border-box",height:rect.height+"px"});
+        return el;
+      }
+    }
+    if (node.hasAttribute("data-step-process-content")) return copyProcess(node,el);
+    // Copy the gutter without registering a second tool with the live HUD.
+    if (node.matches("[data-tool],[data-program-call]")) {
+      const css = getComputedStyle(node);
+      el.style.borderInlineStart = css.borderInlineStart;
+      el.style.paddingInlineStart = css.paddingInlineStart;
+      el.style.backgroundImage = css.backgroundImage;
+    }
+    // A process body's visible children are already relative to its scrollport.
+    if (/^(PRE|DIV|CODE|SECTION|TABLE)$/.test(node.tagName) &&
+        !node.matches("[data-step-process-body],.BE0jCW_body") && (node.scrollTop || node.scrollLeft)) {
+      scrollOffsets.push({el,top:node.scrollTop,left:node.scrollLeft});
+    }
+    if (node.localName === "img") el.src = node.currentSrc;
+    if (node.localName === "button") el.type = "button";
+    const [start,end] = node.childElementCount > 64 && node.matches("pre,code,pre > span,.GRA1Wq_markdown,ol,ul")
+      ? visibleWindow(node,el) : [node.firstChild,null];
+    for (let n=start; n && n!==end && budget>0; n=n.nextSibling) {
+      const child = copy(n);
+      if (child) el.append(child);
+    }
+    return el;
+  }
+  // Start at the visible end of a long history. The host normally virtualizes
+  // these rows. Stop walking once the viewport is covered.
+  for (let i=rows.length-1; i>=0 && budget>0; i--) {
+    const row = rows[i];
+    if (row.parentElement.closest(chatRowSelector)) continue;
+    const rect = row.getBoundingClientRect();
+    if (!rect.height || rect.top >= bottom) continue;
+    if (rect.bottom <= bounds.top) break;
+    const item = copy(row);
+    if (!item) break;
+    place(item,rect,origin);
+    const part = chatExitPart(row);
+    let strip = strips.get(part);
+    if (!strip) {
+      strip = document.createElement("div");
+      strip.dataset.efExitPart = part;
+      strip.style.cssText = "position:absolute;inset:-"+bleed+"px";
+      strips.set(part,strip);
+      layer.append(strip);
+    }
+    strip.prepend(item);
+  }
+  if (!strips.size) return null;
+  return {layer,strips,scrollOffsets,opacity:Number(style.opacity)};
+}
+
+// The composer lives outside the scrolling transcript. Preserve just its
+// visible counters through the host's synchronous panel replacement.
+function captureStats(pane) {
+  const slot = pane.querySelector('[data-composer-dock] > [data-slot="conversation.composer.dock"]');
+  if (!slot || slot.hasAttribute("data-ef-stats-pending")) return;
+  const style = getComputedStyle(slot);
+  const opacity = Number(style.opacity);
+  if (opacity < .01 || style.visibility !== "visible") return;
+  const rect = slot.getBoundingClientRect();
+  if (!rect.height || !rect.width) return;
+  const plate = document.createElement("div");
+  plate.className = "ef-chat-exit ef-stats-exit";
+  plate.inert = true;
+  plate.setAttribute("aria-hidden","true");
+  plate.setAttribute("data-composer-dock","");
+  const width = slot.parentElement.clientWidth;
+  Object.assign(plate.style,{position:"fixed",zIndex:"1",display:"block",
+    left:rect.left+"px",top:rect.top+"px",width:width+"px",height:rect.height+"px",
+    container:"ef-dock / inline-size",font:style.font,color:style.color,opacity});
+  const copy = slot.cloneNode(true);
+  copy.removeAttribute("data-slot");
+  copy.setAttribute("data-ef-stats-copy","");
+  copy.style.width = rect.width+"px";
+  for (const el of copy.querySelectorAll("[id],[data-slot-item]")) {
+    el.removeAttribute("id");
+    el.removeAttribute("data-slot-item");
+  }
+  plate.append(copy);
+  return plate;
+}
+
+// A status belongs to the pane that requested it. Never hold a ready
+// conversation for a minimum display time or interfere with the composer.
+function makeConversationHint(reduced, t, covered) {
+  let target, timer, status, leaving;
+  function clear(immediate = false) {
+    clearTimeout(timer);
+    target = null;
+    leaving?.remove();
+    leaving = null;
+    const el = status;
+    status = null;
+    if (!el) return;
+    if (immediate || reduced || !el.isConnected || !el.animate) return el.remove();
+    el.setAttribute("aria-hidden","true");
+    leaving = el;
+    const fade = el.animate([{opacity:getComputedStyle(el).opacity},{opacity:0}],
+      {duration:115,easing:"ease-out",fill:"forwards"});
+    fade.onfinish = fade.oncancel = () => {
+      el.remove();
+      if (leaving === el) leaving = null;
+    };
+  }
+  function schedule(pane, request) {
+    if (!pane || pane === target) return;
+    // The host may keep the old pane mounted while opening a local session.
+    // Carry the same status across that handoff without restarting its fade.
+    if (request && status) {
+      target = pane;
+      pane.append(status);
+      return;
+    }
+    clear(true);
+    target = pane;
+    timer = setTimeout(() => {
+      if (!pane.isConnected || covered() || target !== pane) return;
+      status = document.createElement("div");
+      status.className = "ef-chat-loading";
+      status.setAttribute("role","status");
+      const signal = document.createElement("span");
+      signal.setAttribute("aria-hidden","true");
+      for (let i=0; i<3; i++) signal.append(document.createElement("i"));
+      status.append(signal, t("conversationLoading"));
+      pane.append(status);
+      if (!reduced) status.animate?.([{opacity:0},{opacity:1}],{duration:165,easing:"ease-out"});
+    },request ? Math.max(0, 300 - (performance.now() - request.start)) : 300);
+  }
+  return {schedule, clear};
+}
+
+// Rasterize the small, immutable light textures once. The old CSS sweep,
+// masks and blurred shadows compiled several GPU pipelines on first click.
+function makeConversationArt() {
+  function texture(name, width, height) {
+    const canvas = document.createElement("canvas");
+    canvas.className = name;
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+  const front = texture("ef-unfold-front",480,480);
+  const flare = texture("ef-unfold-source",480,160);
+  const arc = front.getContext("2d",{willReadFrequently:true});
+  const spark = flare.getContext("2d",{willReadFrequently:true});
+  if (!arc || !spark) return null;
+  const gold = alpha => "rgba(255,226,42,"+alpha+")";
+  const rim = arc.createRadialGradient(240,240,0,240,240,240);
+  rim.addColorStop(.65,gold(0));
+  rim.addColorStop(.88,gold(.045));
+  rim.addColorStop(.98,gold(.14));
+  rim.addColorStop(.998,gold(.47));
+  rim.addColorStop(1,gold(.42));
+  arc.fillStyle = rim;
+  // The gradient's last color extends beyond the radius on Canvas.
+  // Clip at the exact boundary used for the transcript, not the texture box.
+  arc.beginPath();
+  arc.arc(240,240,240,0,Math.PI*2);
+  arc.fill();
+  spark.scale(2,2);
+  spark.translate(80,40);
+  spark.save();
+  spark.scale(1,.5);
+  const bloom = spark.createRadialGradient(0,0,0,0,0,80);
+  bloom.addColorStop(0,"#fffbd0");
+  bloom.addColorStop(.09,gold(.55));
+  bloom.addColorStop(.4,gold(.17));
+  bloom.addColorStop(1,gold(0));
+  spark.fillStyle = bloom;
+  spark.fillRect(-80,-80,160,160);
+  spark.restore();
+  spark.fillStyle = "#fffde2";
+  spark.shadowColor = "#ffe833";
+  spark.shadowBlur = 18;
+  spark.fillRect(-1.5,-13,3,26);
+  spark.shadowBlur = 5;
+  spark.fillRect(-1.5,-13,3,26);
+  spark.shadowBlur = 0;
+  const ray = spark.createLinearGradient(-40,0,160,0);
+  ray.addColorStop(0,gold(0));
+  ray.addColorStop(.2,"#fffcdc");
+  ray.addColorStop(.25,gold(.9));
+  ray.addColorStop(1,gold(0));
+  spark.fillStyle = ray;
+  spark.beginPath();
+  spark.moveTo(-40,0);
+  spark.lineTo(0,-1);
+  spark.lineTo(160,0);
+  spark.lineTo(0,1);
+  spark.fill();
+  const effect = document.createElement("div");
+  effect.className = "ef-unfold";
+  effect.inert = true;
+  effect.setAttribute("aria-hidden","true");
+  const field = document.createElement("div");
+  field.className = "ef-unfold-field";
+  field.append(front);
+  effect.append(field,flare);
+  return {effect, field, front, flare};
+}
+
+// The first scaled, translucent texture can trigger synchronous GPU pipeline
+// creation. Prime the same two surfaces once, at idle, in a bounded area.
+// Any navigation or disposal takes precedence over this optional warm-up.
+function primeConversationArt(art) {
+  if (!art || !window.requestIdleCallback || document.hidden) return;
+  const {effect,field,front,flare} = art;
+  let cleanup;
+  const idle = window.requestIdleCallback(() => {
+    if (document.hidden || effect.isConnected) return;
+    effect.className = "ef-unfold-prime";
+    field.style.cssText = "inset:0";
+    front.style.cssText = "left:-4px;top:40px";
+    flare.style.cssText = "left:5px;top:80px";
+    document.body.append(effect);
+    const light = flare.animate([
+      {opacity:.1,transform:"scale(.25,.45)"}, {opacity:1,transform:"scale(1.32,.45)"}
+    ],140);
+    const ring = front.animate([
+      {opacity:1,transform:"scale(.14)"}, {opacity:.7,transform:"scale(1.32)"}
+    ],140);
+    cleanup = () => {
+      ring.onfinish = null;
+      light.cancel();
+      ring.cancel();
+      effect.remove();
+      effect.className = "ef-unfold";
+      for (const el of [field,front,flare]) el.removeAttribute("style");
+      cleanup = null;
+    };
+    ring.onfinish = cleanup;
+  });
+  return () => {
+    window.cancelIdleCallback(idle);
+    cleanup?.();
+  };
+}
+
+// Anchor the reveal in viewport coordinates. Only the transcript is clipped:
+// the composer, toolbar and sidebar stay interactive throughout.
+function unfoldConversation(node, row, art) {
+  if (!row?.isConnected || !node.animate || !art) return;
+  const card = row.getBoundingClientRect();
+  const view = node.getBoundingClientRect();
+  const scroll = node.closest("[data-conversation-scroll]");
+  const port = scroll?.getBoundingClientRect() || view;
+  const x = card.right - row.clientLeft - 1;
+  const y = card.top + card.height / 2;
+  const left = Math.max(0, port.left, view.left);
+  const right = Math.min(innerWidth, port.right, view.right);
+  const top = Math.max(0, port.top, view.top);
+  const bottom = Math.min(innerHeight, port.bottom, view.bottom,
+    scroll?.querySelector("[data-composer-seat]")?.getBoundingClientRect().top ?? Infinity);
+  if (!card.width || !card.height || x <= 0 || x > left + 8 || y <= 0 ||
+      y >= innerHeight || right <= left || bottom <= top) return;
+  const list = row.closest('[role="tree"],.wtg9ga_root');
+  if (list) {
+    const bounds = list.getBoundingClientRect();
+    if (y < bounds.top || y > bounds.bottom) return;
+  }
+
+  const radius = Math.ceil(Math.hypot(right-x, Math.max(Math.abs(y-top),Math.abs(bottom-y)))) + 4;
+  const {effect, field, front, flare} = art;
+  Object.assign(flare.style,{left:x+"px",top:y+"px"});
+  Object.assign(field.style,{left:left+"px",top:top+"px",width:(right-left)+"px",height:(bottom-top)+"px"});
+  Object.assign(front.style,{left:(x-left)+"px",top:(y-top)+"px"});
+  document.body.append(effect);
+  const spark = flare.animate([
+    {opacity:0, transform:"scale(.25,.45)"},
+    {opacity:1, transform:"scale(.82,1)", offset:.16},
+    {opacity:.62, transform:"scale(1.12,.9)",offset:.42},
+    {opacity:0, transform:"scale(1.32,.45)"}
+  ],{duration:310,easing:"ease-out"});
+  // Only one clock advances the reveal. Commit the two edges together;
+  // independent compositor animations can present different frames on a miss.
+  const animation = node.animate([{opacity:0},{opacity:.9,offset:.52},{opacity:1}],
+    {delay:24,duration:350,fill:"backwards",easing:"cubic-bezier(.32,.12,.3,1)"});
+  const original = node.style.clipPath;
+  let frame, painted = 0;
+  function paint(rect, progress) {
+    painted = radius*progress;
+    node.style.clipPath = "circle("+painted+"px at "+(x-rect.left)+"px "+(y-rect.top)+"px)";
+    front.style.transform = "scale("+painted/240+")";
+    front.style.opacity = String(Math.min(1,(1-progress)*1.7));
+  }
+  function tick() {
+    const progress = animation.effect.getComputedTiming().progress;
+    if (progress == null || !node.isConnected) return;
+    // The host can restore scroll position after mounting its virtual list.
+    // Read the local origin before any writes, only during the 350ms reveal.
+    paint(node.getBoundingClientRect(),progress);
+    frame = requestAnimationFrame(tick);
+  }
+  paint(view,0);
+  frame = requestAnimationFrame(tick);
+  return {
+    animation, x, y, get painted() { return painted; },
+    dispose() {
+      cancelAnimationFrame(frame);
+      node.style.clipPath = original;
+      spark.cancel();
+      effect.remove();
+    }
+  };
+}
+
+function bindConversationMotion(selection, reduced, t) {
   const paneSelector = '[data-conversation-content]:not([data-conversation-variant="embedded"])';
-  const rowSelector = '.wnFoaW_sessionRow,.wtg9ga_newSession,.an3WzG_tab,.wtg9ga_panelRow';
-  const active = new Map();
+  const rowSelector = '[data-row-key^="session:"],.wnFoaW_sessionRow,.wtg9ga_newSession,.an3WzG_tab';
   const abort = new AbortController();
-  const surface = pane => pane?.querySelector('[data-conversation-scroll],.an3WzG_scrollBody');
   const covered = () => document.hidden || document.body.hasAttribute("data-ef-surface-open") ||
     document.documentElement.hasAttribute("data-ef-appearance");
-  const play = (node, entering) => {
-    if (!node?.animate || !node.isConnected || covered()) return;
-    const old = active.get(node);
-    const computed = old ? getComputedStyle(node) : null;
-    const start = computed ? Number(computed.opacity) : 1;
-    const offset = computed?.translate;
-    old?.cancel();
-    const frames = entering
-      ? [{ opacity: Math.min(start, .36), translate: offset && offset !== "none" ? offset : "0 5px" }, { opacity: 1, translate: "0 0" }]
-      : [{ opacity: start }, { opacity: .58, offset: .32 }, { opacity: 1 }];
-    const animation = node.animate(frames, { duration: entering ? 230 : 290, easing: entering ? "cubic-bezier(.2,.74,.24,1)" : "ease-in-out" });
-    active.set(node, animation);
-    animation.onfinish = animation.oncancel = () => {
-      if (active.get(node) === animation) active.delete(node);
+  const surface = pane => pane?.querySelector('.an3WzG_viewArea') ||
+    pane?.querySelector('[data-chat-flow]');
+  // DSH keys main.conversation by session incarnation. The old pane, its
+  // scroller and its React children can all disappear in one commit.
+  let pane = document.querySelector(paneSelector);
+  let session = pane?.dataset.conversationSession;
+  let phase = pane?.dataset.contentPhase;
+  let pending, outgoing, incoming, waiting = false, wakeTimer;
+  const ready = node => node?.firstElementChild &&
+    ((!node.matches("[data-chat-flow]") && !node.querySelector("[data-chat-flow]")) ||
+      node.querySelector(chatRowSelector));
+  let opening, pressed, unfolding;
+  const art = reduced ? null : makeConversationArt();
+  let stopPrime = primeConversationArt(art);
+  function takeArt() {
+    stopPrime?.();
+    stopPrime = null;
+  }
+  const awaitingPane = () => opening && session !== opening.id;
+  const hint = makeConversationHint(reduced, t,
+    () => covered() || (!awaitingPane() && phase !== "settling" && ready(surface(pane))));
+  if (phase === "settling") hint.schedule(pane);
+
+  // Press paints the selection immediately, but only the native click (or
+  // Enter/Space) starts a load. Dragging out of the list restores selection.
+  function syncPicking() {
+    if (pressed || opening) document.body.setAttribute("data-ef-picking",pressed ? "press" : "open");
+    else document.body.removeAttribute("data-ef-picking");
+  }
+  function releasePress() {
+    if (!pressed) return;
+    pressed.removeAttribute("data-ef-pressed");
+    pressed = null;
+    syncPicking();
+  }
+  function press(e) {
+    if (!e.isPrimary || e.button !== 0 || e.defaultPrevented || e.ctrlKey || e.metaKey ||
+        e.altKey || e.shiftKey || covered() || !(e.target instanceof Element) ||
+        e.target.closest('button,a,input,[role=dialog],[role=menuitem],.wnFoaW_rowActions')) return;
+    const row = e.target.closest('[data-row-key^="session:"]');
+    if (!row || row.matches('.wnFoaW_archived,[aria-selected=true]')) return;
+    releasePress();
+    takeArt();
+    pressed = row;
+    row.setAttribute("data-ef-pressed","");
+    syncPicking();
+  }
+  function finishOpening() {
+    if (!opening) return;
+    const {row, watchdog} = opening;
+    opening = null;
+    clearTimeout(watchdog);
+    row.removeAttribute("data-ef-opening");
+    syncPicking();
+  }
+  function beginOpening(row, event) {
+    const id = row.dataset.rowKey.slice("session:".length);
+    if (!id || id === session || id === opening?.id) return;
+    finishOpening();
+    hint.clear(true);
+    takeArt();
+    const request = opening = {id, row, start:performance.now()};
+    row.setAttribute("data-ef-opening","");
+    syncPicking();
+    hint.schedule(pane, request);
+    // Start on activation, before the host opens the session. The live
+    // transcript stays hidden even if loading outlasts the entire exit.
+    if (!reduced && !waiting && (pending || incoming)) {
+      stopEntry();
+      holdPane();
+      exit();
+    }
+    const abandon = () => {
+      if (opening !== request || !awaitingPane()) return;
+      reset();
+      if (phase === "settling") hint.schedule(pane);
     };
-  };
-  const before = e => {
-    if (covered() || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey ||
-        !(e.target instanceof Element) || e.target.closest('[role=dialog],.ef-wpc-overlay')) return;
-    const key = e.type === "keydown";
-    if (key ? e.key !== "Enter" && e.key !== " " && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") : e.button !== 0) return;
+    // A native action can consume the click without changing selection.
+    // Enter/Space are intentionally prevented by DSH even on success.
+    if (event.type === "click") setTimeout(() => {
+      if (event.defaultPrevented) abandon();
+    },0);
+    request.watchdog = setTimeout(abandon, 8000);
+  }
+  function dropPending() {
+    clearTimeout(pending?.timer);
+    pending = null;
+  }
+  function capture() {
+    if (pending || outgoing || waiting || !pane?.isConnected || covered()) return;
+    const shot = snapshotChat(pane, surface(pane), unfolding);
+    if (!shot || shot.opacity < .02) return;
+    shot.stats = captureStats(pane);
+    pending = shot;
+    // Commands without a card still wait for the host to confirm navigation.
+    shot.timer = setTimeout(dropPending, 650);
+  }
+  function holdPane() {
+    waiting = true;
+    pane.setAttribute("data-ef-chat-wait","");
+  }
+  function releaseWait() {
+    clearTimeout(wakeTimer);
+    waiting = false;
+    pane?.removeAttribute("data-ef-chat-wait");
+  }
+  function stopEntry() {
+    incoming?.cancel();
+    incoming = null;
+    unfolding?.dispose();
+    unfolding = null;
+    releaseWait();
+  }
+  function stopExit() {
+    if (!outgoing) return;
+    const shot = outgoing;
+    outgoing = null;
+    shot.last.onfinish = shot.last.oncancel = null;
+    for (const animation of shot.animations) animation.cancel();
+    shot.layer.remove();
+    shot.stats?.remove();
+  }
+  function reset() {
+    dropPending();
+    stopEntry();
+    stopExit();
+    releasePress();
+    finishOpening();
+    hint.clear(true);
+  }
+  function reveal(force = false) {
+    if (!waiting || outgoing || awaitingPane() || !pane?.isConnected) return;
+    if (covered() || phase === "hero") return reset();
+    const node = surface(pane);
+    if (!force && (phase === "settling" || !ready(node))) return;
+    // The safety timeout may release an empty view. The host's explicit
+    // loading phase remains authoritative until it settles or is replaced.
+    const resolved = phase !== "settling";
+    const source = resolved && (!force || ready(node)) ? opening?.row : null;
+    if (resolved) {
+      finishOpening();
+      hint.clear();
+    }
+    releaseWait();
+    if (!node?.animate || phase === "settling") return;
+    unfolding = unfoldConversation(node, source, art);
+    const animation = incoming = unfolding?.animation || node.animate([{opacity:0},{opacity:1}],
+      {duration:245,easing:"cubic-bezier(.28,.08,.25,1)"});
+    animation.onfinish = animation.oncancel = () => {
+      if (incoming !== animation) return;
+      unfolding?.dispose();
+      unfolding = null;
+      incoming = null;
+    };
+  }
+  function exit() {
+    if (!pending) return;
+    const shot = outgoing = pending;
+    dropPending();
+    // Fixed viewport coordinates belong to the document, not the new
+    // pane. Its scroll offset and lifetime are independent of this layer.
+    document.body.append(shot.layer);
+    shot.animations = [];
+    if (shot.stats) {
+      document.body.append(shot.stats);
+      shot.animations.push(shot.stats.animate([{opacity:Number(shot.stats.style.opacity)},{opacity:0}],
+        {duration:145,easing:"cubic-bezier(.35,0,.55,1)",fill:"forwards"}));
+    }
+    // Restore nested scrollers after mounting, before the first paint.
+    for (const {el,top,left} of shot.scrollOffsets) el.scrollTo({top,left,behavior:"instant"});
+    // Use one displacement curve for every row. Only fade times differ,
+    // so the gaps between a question, its tools and its reply never shear.
+    const duration = Math.max(...Array.from(shot.strips.keys(), part => chatExitFadeMs[part]));
+    for (const [part,strip] of shot.strips) {
+      const animation = strip.animate([
+        {opacity:shot.opacity,offset:0,easing:"cubic-bezier(.35,0,.55,1)"},
+        {transform:"translateY(0)",offset:0,easing:"cubic-bezier(.3,0,.28,1)"},
+        {opacity:0,offset:chatExitFadeMs[part]/duration},
+        {transform:"translateY(-14px)",opacity:0,offset:1}
+      ],{duration,fill:"forwards"});
+      shot.animations.push(animation);
+      shot.last = animation;
+    }
+    shot.last.onfinish = shot.last.oncancel = () => {
+      if (outgoing !== shot) return;
+      stopExit();
+      reveal();
+    };
+  }
+  function before(e) {
+    if (e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey ||
+        !(e.target instanceof Element) || covered() ||
+        e.target.closest('[role=dialog],.ef-wpc-overlay,[role=menuitem],.wnFoaW_rowActions')) return;
+    const newChat = (e.metaKey || e.ctrlKey) && e.key?.toLowerCase() === "n";
+    if (e.type === "keydown" ? !newChat && e.key !== "Enter" && e.key !== " " : e.button !== 0) return;
     const row = e.target.closest(rowSelector);
-    if (row?.matches(".wnFoaW_selected,.an3WzG_tabActive,.wtg9ga_panelActive")) return;
-    let pane;
-    if (row || key && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") pane = document.querySelector(paneSelector);
-    else if (e.target.closest(key ? '[contenteditable=true]' : '.GRgSLq_primary')) {
-      if (key && e.key !== "Enter") return;
-      pane = e.target.closest('[data-content-phase="hero"]');
+    if (!newChat && !row) return;
+    const picking = !newChat && row?.matches('[data-row-key^="session:"]');
+    const control = picking && e.target.closest("button,a,input");
+    if (picking && (e.metaKey || e.ctrlKey || (e.type === "keydown" && e.target !== row) ||
+        (control && control !== row))) return;
+    if (picking && row.dataset.rowKey === "session:"+session) {
+      if (awaitingPane()) reset();
+      return;
     }
-    play(surface(pane), false);
-  };
-  for (const event of ["pointerdown", "keydown"]) document.addEventListener(event, before, { capture: true, passive: true, signal: abort.signal });
-  const observer = new MutationObserver(records => {
-    if (covered()) return;
-    const panes = new Set();
-    for (const { target, oldValue, attributeName } of records) {
-      if (!target.isConnected || !target.matches(paneSelector) || target.getAttribute(attributeName) === oldValue) continue;
-      panes.add(target);
+    if (row?.matches('.wnFoaW_selected,[aria-selected=true],.an3WzG_tabActive,.wnFoaW_archived')) return;
+    if (!picking && opening) reset();
+    // Read geometry before the keyboard/click writes invalidate sidebar styles.
+    if (!reduced) capture();
+    if (picking) beginOpening(row,e);
+  }
+  const passive = {capture:true,passive:true,signal:abort.signal};
+  document.addEventListener("pointerdown",press,passive);
+  for (const event of ["pointerup","pointercancel","dragstart"]) document.addEventListener(event,releasePress,passive);
+  window.addEventListener("blur",releasePress,{signal:abort.signal});
+  // Capture at activation, not pointerdown (dragging, long press, menus).
+  // Workspace selection covers navigation from commands and search too.
+  for (const event of ["click","keydown"]) document.addEventListener(event,before,passive);
+  let unsubscribe;
+  if (!reduced) {
+    unsubscribe = selection?.subscribe?.(() => {
+      if (selection.getSnapshot()?.sessionId !== session) capture();
+    });
+  }
+  function sync(records) {
+    const previous = pane;
+    let next = previous;
+    if (!previous?.isConnected) {
+      // No full document searches on streaming text, or in other panels.
+      next = null;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1 || !node.isConnected) continue;
+          next = node.matches(paneSelector) ? node : node.querySelector(paneSelector);
+          if (next) break;
+        }
+        if (next) break;
+      }
     }
-    for (const pane of panes) play(surface(pane), true);
-  });
-  observer.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true,
-    attributeFilter: ["data-content-phase", "data-conversation-session"] });
+    // Pinned and virtualized lists can remount the selected card.
+    if (opening && !opening.row.isConnected) {
+      const selector = '[data-row-key="session:'+CSS.escape(opening.id)+'"]';
+      let row;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1 || !node.isConnected) continue;
+          row = node.matches(selector) ? node : node.querySelector(selector);
+          if (row) break;
+        }
+        if (row) break;
+      }
+      if (row) {
+        opening.row.removeAttribute("data-ef-opening");
+        opening.row = row;
+        row.setAttribute("data-ef-opening","");
+      }
+    }
+    const key = next?.dataset.conversationSession;
+    const state = next?.dataset.contentPhase;
+    const changed = next !== previous || key !== session || state !== phase;
+    if (!changed) {
+      if (waiting && !outgoing && state !== "settling") reveal();
+      return;
+    }
+    stopEntry();
+    pane = next;
+    session = key;
+    phase = state;
+    if (covered()) return reset();
+    // A command or search result can replace a loading session without
+    // another sidebar click. Retire feedback once that session is superseded.
+    if (opening && key === opening.id) {
+      opening.committed = true;
+      clearTimeout(opening.watchdog);
+    } else if (opening?.committed) {
+      finishOpening();
+      hint.clear(true);
+    }
+    if (awaitingPane() || state === "settling" || (!reduced && state === "active")) {
+      hint.schedule(pane, opening);
+    } else {
+      finishOpening();
+      hint.clear();
+    }
+    if (reduced) return;
+    exit();
+    if (!pane || phase === "hero") return;
+    holdPane();
+    // A host error, empty transcript or third-party view may never mount rows.
+    wakeTimer = setTimeout(() => reveal(true), 650);
+    reveal();
+  }
+  const observer = new MutationObserver(sync);
+  observer.observe(document.body, {subtree:true,childList:true,attributes:true,
+    attributeFilter:["data-content-phase","data-conversation-session"]});
+  document.addEventListener("visibilitychange",() => {
+    if (document.hidden) reset();
+    else if (phase === "settling") hint.schedule(pane);
+  },{signal:abort.signal});
   return () => {
     observer.disconnect();
+    takeArt();
+    unsubscribe?.();
     abort.abort();
-    for (const a of active.values()) a.cancel();
-    active.clear();
+    reset();
   };
 }
 
@@ -1989,7 +3149,7 @@ function bindConversationMotion() {
 // geometry, then fade an inert paint layer. Never retain live controls, IDs,
 // forms, links, custom elements, or application listeners after dismissal.
 function makePopupMotion() {
-  const open = new Map(), tails = new Set();
+  const open = new Map(), tails = new Set(), entrances = new WeakMap();
   const measure = el => {
     if (!open.has(el) || !el.isConnected) return;
     const rect = el.getBoundingClientRect();
@@ -2002,12 +3162,33 @@ function makePopupMotion() {
   }) : null;
   const show = el => {
     if (open.has(el) || !el.animate || el.closest(".ef-wpc-overlay,[data-ef-popup-tail]")) return;
+    // The host owns toast dismissal. Starting a new exit after its fade
+    // resurrects a notification that already reached zero opacity.
+    if (el.matches(".IeL-4W_toast")) {
+      const incoming = terminalFrames("common_toast_in");
+      const outgoing = terminalFrames("common_toast_out");
+      if (incoming) el.animate(incoming.frames, {duration:incoming.duration});
+      const hold = el.style.getPropertyValue("--dsh-toast-hold").trim();
+      if (outgoing && /^\d+(?:\.\d+)?ms$/.test(hold)) {
+        el.animate(outgoing.frames, {delay:Math.max(incoming?.duration || 0,parseFloat(hold)),
+          duration:outgoing.duration,fill:"forwards"});
+      }
+      return;
+    }
     open.set(el, null);
     resize?.observe(el);
     if (!resize) requestAnimationFrame(() => measure(el));
-    if (el.matches('[role="menu"],[role="listbox"]')) {
-      el.animate([{opacity: 0, translate: "0 -4px"}, {opacity: 1, translate: "0 0"}],
-        {duration: 145, easing: "cubic-bezier(.2,.72,.22,1)"});
+    const kind = el.matches('[role="menu"],[role="listbox"]') ? "dropdownlist" : null;
+    const fx = kind && terminalFrames(kind + "_in");
+    if (!kind && el.matches('[role="dialog"]:not([data-shortcut-modal])')) {
+      const footer = el.querySelector("footer,[data-dialog-actions],.YND1Ca_footer");
+      const bottom = terminalFrames("dialog_bottom_in");
+      if (footer && bottom) footer.animate(bottom.frames,{duration:Math.min(300,bottom.duration)});
+    }
+    if (fx) {
+      const anim = el.animate(fx.frames, { duration:fx.duration });
+      entrances.set(el,anim);
+      anim.onfinish = () => { entrances.delete(el); measure(el); };
     }
   };
   const retire = () => {
@@ -2049,7 +3230,11 @@ function makePopupMotion() {
       }
       document.body.append(plate);
       tails.add(plate);
-      const exit = plate.animate([{opacity: plain ? .76 : .28, scale: 1}, {opacity: 0, scale: .989}],
+      const fx = plain && terminalFrames("dropdownlist_out");
+      const amount = entrances.get(el)?.effect?.getComputedTiming().progress ?? 1;
+      plate.style.animation = "none";
+      plate.style.transform = "none";
+      const exit = fx ? plate.animate(fx.frames.map(frame => ({...frame, opacity:frame.opacity*amount})), {duration:fx.duration,fill:"forwards"}) : plate.animate([{opacity: plain ? .76 : .28, scale: 1}, {opacity: 0, scale: .989}],
         { duration: plain ? 115 : 90, easing: "ease-out", fill: "forwards" });
       exit.onfinish = exit.oncancel = () => { plate.remove(); tails.delete(plate); };
     }
@@ -2531,8 +3716,8 @@ function makeUguiRenderer(React) {
 // The grid is dense around the Watch dial and coarser outside the navigation
 // area. The mesh is immutable. The map owns the short-lived GL surface.
 let watchTerrainMesh;
-function buildWatchTerrainMesh() {
-  if (watchTerrainMesh) return watchTerrainMesh;
+let meshRows;
+function* generateTerrainRows() {
   const length = 225, center = 112;
   const axis = new Float32Array(length);
   const vertices = new Float32Array(length * length * 3);
@@ -2588,8 +3773,24 @@ function buildWatchTerrainMesh() {
       indices[at++] = n + length;
       indices[at++] = n + length + 1;
     }
+    if (j % 8 === 7) yield;
   }
   watchTerrainMesh = { vertices, indices, length, axis };
+  meshRows = null;
+}
+
+// Preserve partial work when the user opens WATCH during idle preparation.
+function advanceTerrainMesh(budget) {
+  if (watchTerrainMesh) return true;
+  meshRows ||= generateTerrainRows();
+  const end = performance.now() + budget;
+  do {
+    if (meshRows.next().done) return true;
+  } while (performance.now() < end);
+  return false;
+}
+function buildWatchTerrainMesh() {
+  if (!watchTerrainMesh) advanceTerrainMesh(Infinity);
   return watchTerrainMesh;
 }
 
@@ -2747,6 +3948,15 @@ vec3 space(vec2 q) {
   float lod = max(0.,log2(325.95*texel/(r*max(.14,z)))-.36);
   vec3 alb = textureLod(globe,uv,lod).rgb;
   vec3 lit = alb*(vec3(.066,.099,.149) + vec3(1.08,1.025,.94)*pow(max(0.,sun),.58));
+  // Terrain-locked lights on the night side. Use the existing albedo mip
+  // for the cloud highlights, without another texture pass or an idle loop.
+  vec2 cell = floor(uv*vec2(1024.,512.));
+  vec3 seed = fract(cell.xyx*vec3(.1031,.1030,.0973));
+  seed += dot(seed,seed.yzx+33.33);
+  float city = smoothstep(.955,1.,fract((seed.x+seed.y)*seed.z));
+  float land = smoothstep(.18,.46,alb.g)*(1.-smoothstep(.56,.8,alb.b));
+  lit += vec3(.93,.63,.26)*city*land*(1.-day)*smoothstep(.6,.93,z);
+  lit += vec3(.06,.075,.09)*smoothstep(.62,.93,alb.g)*day;
   lit += vec3(.025,.057,.094)*day;
   lit += vec3(.17,.38,.59)*pow(rim,2.4)*(.23+day);
   lit += vec3(.42,.66,.82)*pow(rim,9.)*(.22+day);
@@ -2803,7 +4013,16 @@ void main() {
   pixel = vec4(col,1.-blend);
 }`;
 
-function createWatchTerrain(canvas) {
+async function createWatchTerrain(canvas, signal) {
+  const nextFrame = () => new Promise(resolve => {
+    const done = () => {
+      signal.removeEventListener("abort", done);
+      cancelAnimationFrame(id);
+      resolve();
+    };
+    const id = requestAnimationFrame(done);
+    signal.addEventListener("abort", done, {once:true});
+  });
   let gl;
   try {
     gl = canvas.getContext("webgl2", {
@@ -2846,9 +4065,17 @@ function createWatchTerrain(canvas) {
     gl.deleteShader(shader);
   }
   try {
+    const parallel = gl.getExtension("KHR_parallel_shader_compile");
     attach(gl.VERTEX_SHADER, WATCH_TERRAIN_VERTEX);
     attach(gl.FRAGMENT_SHADER, WATCH_TERRAIN_FRAGMENT);
     gl.linkProgram(program);
+    gl.flush();
+    // LINK_STATUS can synchronously wait on the driver. Poll completion
+    // across frames instead, including when an idle build becomes visible.
+    do {
+      await nextFrame();
+      if (signal.aborted || gl.isContextLost()) { dispose(); return null; }
+    } while (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR));
     const { vertices, indices } = buildWatchTerrainMesh();
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       dispose();
@@ -2865,6 +4092,8 @@ function createWatchTerrain(canvas) {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([76,109,132,255]));
+    await nextFrame();
+    if (signal.aborted || gl.isContextLost()) { dispose(); return null; }
     if (atlas?.complete) upload();
     else atlas?.addEventListener("load", upload, { once:true });
     gl.enable(gl.DEPTH_TEST);
@@ -2933,7 +4162,8 @@ function readWatchSessions(services, sidebar = document) {
     const id = el.getAttribute("data-row-key").slice(8);
     if (!id || visible.has(id)) continue;
     visible.set(id, {
-      id, title: el.querySelector(".wnFoaW_title")?.textContent.trim() || "未命名会话",
+      id, status:el.querySelector(".wnFoaW_pinIndicator") ? "pinned" : undefined,
+      title: el.querySelector(".wnFoaW_title")?.textContent.trim() || "未命名会话",
       time: el.querySelector(".wnFoaW_time")?.textContent.trim() || "",
       active: el.matches('.wnFoaW_selected,[aria-selected="true"],[aria-current="true"]'),
     });
@@ -2943,6 +4173,12 @@ function readWatchSessions(services, sidebar = document) {
   const spaces = services?.workspaces.list.getSnapshot();
   if (snapshot?.phase === "ready" && Array.isArray(snapshot.ids) && snapshot.byId && spaces?.phase === "ready") {
     const archived = new Set(spaces.archivedSessionIds);
+    const spaceName = row => {
+      const entry = spaces.byId?.[row.workspaceId];
+      const label = entry?.label || entry?.name || row.workspaceName;
+      if (typeof label === "string" && label.trim()) return label.trim().slice(0, 32);
+      return typeof row.cwd === "string" ? row.cwd.split(/[\\/]/).filter(Boolean).at(-1) : "";
+    };
     const current = services.uiWorkspace.selection?.getSnapshot?.()?.sessionId || list.find(s => s.active)?.id;
     const latest = [];
     // Bounded insertion avoids sorting the entire account's history.
@@ -2960,7 +4196,9 @@ function readWatchSessions(services, sidebar = document) {
     }
     if (selected && !latest.includes(selected)) latest[latest.length - 1] = selected;
     list = latest.map(row => ({
-      id: row.id, active: row.id === current,
+      id: row.id, active: row.id === current, workspace:spaceName(row),
+      status: row.status === "failed" || row.status === "error" ? "failure" :
+        row.status === "running" ? "busy" : row.pinned === true ? "pinned" : visible.get(row.id)?.status,
       title: row.title?.trim() || visible.get(row.id)?.title || "未命名会话",
       time: visible.get(row.id)?.time || "",
     }));
@@ -2968,9 +4206,37 @@ function readWatchSessions(services, sidebar = document) {
   const rows = list.slice(0, WATCH_SITES.length);
   const active = list.find(row => row.active);
   if (active && !rows.includes(active)) rows[rows.length - 1] = active;
-  const center = Math.max(0, rows.indexOf(active));
+  // Keep the same world position when another session becomes active.
+  // Persist only short hashes and slot numbers, never titles or full IDs.
+  let remembered = {};
+  try { remembered = JSON.parse(localStorage.getItem("ef-survey-sites-v1") || "{}") || {}; } catch {}
+  const keyOf = id => {
+    let hash = 2166136261;
+    for (const ch of String(id)) hash = Math.imul(hash ^ ch.codePointAt(0),16777619);
+    return (hash >>> 0).toString(36);
+  };
+  const available = new Set(WATCH_SITES.keys());
+  const slots = new Map();
+  for (const row of rows) {
+    const slot = remembered[keyOf(row.id)];
+    if (available.delete(slot)) slots.set(row,slot);
+  }
+  const record = {};
+  for (const row of [...rows].sort((a,b) => Number(!!b.active)-Number(!!a.active))) {
+    // A workspace has a preferred sector. Already assigned sites take
+    // priority when a new session displaces a previous member of the list.
+    const sector = row.workspace ? 1 + parseInt(keyOf(row.workspace),36) % (WATCH_SITES.length-1) : -1;
+    const slot = slots.get(row) ?? (available.has(sector) ? sector : available.values().next().value);
+    slots.set(row, slot);
+    available.delete(slot);
+    record[keyOf(row.id)] = slot;
+  }
+  if (rows.length) try {
+    const next = JSON.stringify(record);
+    if (localStorage.getItem("ef-survey-sites-v1") !== next) localStorage.setItem("ef-survey-sites-v1",next);
+  } catch {}
   return rows.map((row, i) => {
-    const [x, z] = WATCH_SITES[i === center ? 0 : i === 0 ? center : i];
+    const [x,z] = WATCH_SITES[slots.get(row)];
     return { ...row, x, z, number: String(i + 1).padStart(2, "0") };
   });
 }
@@ -3122,25 +4388,50 @@ function makeWatchChart(canvas) {
 
 let parkedTerrain = null;
 let prepareId = null;
+let preparingTerrain = null;
+function beginTerrain() {
+  if (preparingTerrain) return preparingTerrain;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  canvas.setAttribute("aria-hidden", "true");
+  const controller = new AbortController();
+  const job = { canvas, controller };
+  preparingTerrain = job;
+  job.ready = createWatchTerrain(canvas, controller.signal).catch(() => null);
+  return job;
+}
 // Compile once when the browser has idle time. Reuse the same bounded,
 // disposable surface as a recently closed Watch. No drawing loop runs here.
 function prepareWatchTerrain() {
   if (typeof window === "undefined" || !window.requestIdleCallback || prepareId !== null ||
       parkedTerrain || navigator.connection?.saveData) return;
-  prepareId = window.requestIdleCallback(() => {
+  const prepare = () => {
     prepareId = null;
     if (parkedTerrain || document.hidden || !document.body?.hasAttribute("data-ef-enabled") ||
         document.querySelector(".ef-map-field") || document.body.dataset.efMotion === "reduced") return;
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 4;
-    canvas.setAttribute("aria-hidden", "true");
-    const engine = createWatchTerrain(canvas);
-    if (engine) parkedTerrain = { canvas, engine, timer: setTimeout(releaseWatchTerrain, 20000) };
-  });
+    if (!advanceTerrainMesh(4)) {
+      prepareId = window.requestIdleCallback(prepare, { timeout:100 });
+      return;
+    }
+    const job = beginTerrain();
+    job.ready.then(engine => {
+      if (preparingTerrain !== job) return;
+      preparingTerrain = null;
+      if (!engine) return;
+      engine.draw(watchOrbitView(watchHomeView));
+      parkedTerrain = { canvas:job.canvas, engine, timer:null };
+    });
+  };
+  prepareId = window.requestIdleCallback(prepare, { timeout:350 });
 }
 function releaseWatchTerrain() {
   if (prepareId !== null) window.cancelIdleCallback?.(prepareId);
   prepareId = null;
+  if (preparingTerrain) {
+    preparingTerrain.controller.abort();
+    preparingTerrain.ready.then(engine => engine?.dispose());
+    preparingTerrain = null;
+  }
   if (!parkedTerrain) return;
   clearTimeout(parkedTerrain.timer);
   parkedTerrain.engine.dispose();
@@ -3161,10 +4452,19 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   const rows = root.closest(".ef-wpc-overlay")?.querySelectorAll(".ef-ugui-session-btn") || [];
   const caption = root.querySelector(".ef-map-caption");
   const markers = root.querySelector(".ef-map-sites");
+  let bearing, magnification;
+  const compass = root.querySelector(".ef-compass");
+  const scaleLabel = root.querySelector(".ef-scale");
   const locator = root.querySelector(".ef-orbit-anchor");
   const horizon = root.querySelector(".ef-map-horizon");
   const hint = root.querySelector(".ef-map-help");
   const defaultHint = hint.textContent;
+  const hintFor = (site,mode) => {
+    if (mode === "orbit") return "拖动星球　/　滚轮拉近返回地表";
+    if (!site) return defaultHint;
+    const pos = n => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(2);
+    return (site.workspace || "TASK " + site.number) + "　 /　 X " + pos(site.x) + "　 Z " + pos(site.z);
+  };
   const current = sites.find(site => site.active) || { x:0, z:0 };
   const readouts = new Map();
   function changeLabel(label, text) {
@@ -3251,19 +4551,30 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     clearTimeout(resizeTimer);
     if (!dead && !suspended) resizeTimer = setTimeout(resize, 105);
   }
-  function install(planar) {
+  let pendingTerrain;
+  async function install(planar) {
     canvas?.removeEventListener("webglcontextlost", lost);
     engine?.dispose();
     canvas?.remove();
-    canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
     if (!planar && parkedTerrain) {
       clearTimeout(parkedTerrain.timer);
       ({ canvas, engine } = parkedTerrain);
       parkedTerrain = null;
       if (engine.lost()) return install(true);
+    } else if (!planar) {
+      // Transfer ownership of the in-flight build; never create two contexts.
+      const job = pendingTerrain = beginTerrain();
+      preparingTerrain = null;
+      canvas = job.canvas;
+      const ready = await job.ready;
+      pendingTerrain = null;
+      if (dead) { ready?.dispose(); return; }
+      engine = ready;
+      if (engine?.lost()) return install(true);
     } else {
-      engine = planar ? makeWatchChart(canvas) : createWatchTerrain(canvas);
+      canvas = document.createElement("canvas");
+      canvas.setAttribute("aria-hidden", "true");
+      engine = makeWatchChart(canvas);
     }
     if (!engine && !planar) return install(true);
     if (!planar) canvas.addEventListener("webglcontextlost", lost);
@@ -3276,7 +4587,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
   }
   function update(now) {
     frame = 0;
-    if (dead || suspended || document.hidden || !span) return;
+    if (dead || suspended || document.hidden || !span || !canvas || pendingTerrain) return;
     if (nextSize && canvas.width !== nextSize) canvas.width = canvas.height = nextSize;
     const dt = last ? watchClamp(now-last,1,76) : 16;
     last = now;
@@ -3337,9 +4648,17 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     balanceFrame(dt, moving && !flight);
     engine?.draw({ ...camera, zoom:camera.zoom/extentScale, r:camera.r/extentScale });
     const mode = camera.t >= .98 ? "orbit" : camera.t > .001 ? "transit" : "surface";
+    if (compass && bearing !== camera.yaw) {
+      bearing = camera.yaw;
+      compass.style.transform = "rotate(" + (-bearing) + "rad)";
+    }
+    if (scaleLabel) {
+      const scale = mode === "orbit" ? "ORBIT" : "× " + camera.zoom.toFixed(2);
+      if (magnification !== scale) scaleLabel.textContent = magnification = scale;
+    }
     if (root.dataset.view !== mode) {
       root.dataset.view = mode;
-      changeLabel(hint, mode === "orbit" ? "拖动星球　/　滚轮拉近返回地表" : defaultHint);
+      changeLabel(hint, hintFor(preview,mode));
     }
     markers.style.opacity = String(camera.signals);
     markers.style.visibility = camera.signals > .02 ? "visible" : "hidden";
@@ -3385,6 +4704,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     if (flight || drag || preview === site) return;
     preview = site;
     changeLabel(caption, site ? site.title : initial);
+    changeLabel(hint, hintFor(site,root.dataset.view));
     goal.orbitX = (site || current).x;
     goal.orbitZ = (site || current).z;
     for (let i = 0; i < sites.length; i++) {
@@ -3473,7 +4793,20 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     if (!document.hidden) schedule();
     else { cancelAnimationFrame(frame); frame = 0; }
   }
-  install(false);
+  // The native opening clip hides the map for 550 ms. On a cold launch
+  // let the shell paint first and finish the mesh in short frame slices.
+  let setupFrame = 0;
+  function setup() {
+    setupFrame = 0;
+    if (dead || suspended) return;
+    if (!parkedTerrain && !preparingTerrain && !reduced && !advanceTerrainMesh(4)) {
+      setupFrame = requestAnimationFrame(setup);
+      return;
+    }
+    install(false);
+  }
+  if (parkedTerrain || preparingTerrain || reduced) setup();
+  else setupFrame = requestAnimationFrame(() => { setupFrame = requestAnimationFrame(setup); });
   if (!planet?.complete) planet?.addEventListener("load", schedule, { once:true });
   function deploy() {
     if (reduced || dead) return;
@@ -3528,6 +4861,7 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
           intro = -1;
         }
       } else {
+        if (!canvas && !setupFrame) setup();
         if (intro < 0) view.rise = view.scan = 0;
         resize();
         schedule();
@@ -3566,8 +4900,10 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
     field.removeEventListener("lostpointercapture", end);
     if (!observer) window.removeEventListener("resize", resizeSoon);
     document.removeEventListener("visibilitychange", visible);
-    canvas.removeEventListener("webglcontextlost", lost);
-    canvas.remove();
+    cancelAnimationFrame(setupFrame);
+    pendingTerrain?.controller.abort();
+    canvas?.removeEventListener("webglcontextlost", lost);
+    canvas?.remove();
     // Retain a single idle surface briefly for Watch → settings → Watch.
     // All event handlers and frame callbacks have already been detached.
     if (engine?.lost && !engine.lost() && document.body?.hasAttribute("data-ef-enabled")) {
@@ -3580,9 +4916,26 @@ function mountWatchCamera(root, sites, reduced, apiRef) {
 function makeWatchMap(React, LiveClock) {
   const h = React.createElement;
   const useLayout = React.useLayoutEffect || React.useEffect;
+  const Survey = React.memo(function Survey() {
+    return h("div",{className:"ef-survey","aria-hidden":true},
+      h("svg",{viewBox:"0 0 518 518",fill:"none"},
+        h("g",{className:"ef-ground-grid",stroke:"#e4f2f5",strokeOpacity:.23,strokeWidth:1},
+          ...[-2,-1,0,1,2].map(k => {
+            const d=k*72, r=Math.sqrt(225*225-d*d);
+            return h("path",{ key:k,strokeDasharray:"2 8",d:"M"+(259+d)+" "+(259-r)+"v"+(2*r)+" M"+(259-r)+" "+(259+d)+"h"+(2*r)});
+          })),
+        h("g",{className:"ef-compass",style:{transformOrigin:"259px 259px"}},
+          ...Array.from({length:48},(_,i) => h("path",{key:i,transform:"rotate("+(i*7.5)+" 259 259)",stroke:i===0?"#ffec1f":"#ffffff86",d:i%4?"M259 27v4":"M259 27v10"})),
+          h("path",{fill:"#ffec1f",d:"M259 34l-7 15 7-4 7 4Z"})),
+        h("g",{className:"ef-orbit-lines",transform:"rotate(-24 259 259)"},
+          h("ellipse",{cx:259,cy:259,rx:257,ry:221,stroke:"#fff9",strokeDasharray:"4 6"}),
+          h("path",{d:"M516 251l8 8-8 8-8-8Z",fill:"#ffec1f"}))),
+      h("span",{className:"ef-scale"}));
+  });
   return React.memo(function WatchMap({ sessions, api, navigate, reduced, busy, title, create }) {
     const root = React.useRef(null);
     const selected = sessions.find(s => s.active);
+    const waiting = !!selected && !!document.querySelector("[data-approval-key]");
     useLayout(() => mountWatchCamera(root.current, sessions, reduced, api), [sessions, api]);
     useLayout(() => api.current?.setReduced(reduced), [api, reduced]);
     return h("section", { ref: root, className: "ef-ugui-center-map", "aria-label": "塔卫二会话地图" },
@@ -3591,9 +4944,12 @@ function makeWatchMap(React, LiveClock) {
         onDoubleClick: e => { if (!e.target.closest("button")) api.current?.reset(); },
       },
         h("div", { className: "ef-map-horizon", "aria-hidden": true }),
+        h(Survey),
         h("span", { className:"ef-orbit-anchor", "aria-hidden":true }),
         h("div", { className:"ef-map-sites" }, ...sessions.map(site => h("button", {
           key: site.id, type: "button", className: "ef-map-pin",
+          "data-status": site.active && waiting ? "waiting" :
+            site.active && busy ? "busy" : site.status,
           "aria-label": "进入会话 · " + site.title, "aria-current": site.active ? "true" : undefined,
           onPointerEnter: () => api.current?.highlight(site),
           onPointerLeave: () => api.current?.highlight(null),
@@ -3678,17 +5034,57 @@ function readSidebarPanels() {
   });
 }
 
+const accountTrigger = 'button[aria-haspopup="menu"][data-signed-out]';
+const profileListeners = new Set();
+function useOperatorProfile(React) {
+  const [profile, setProfile] = React.useState(readOperatorProfile);
+  React.useEffect(() => {
+    profileListeners.add(setProfile);
+    setProfile(readOperatorProfile());
+    return () => profileListeners.delete(setProfile);
+  }, []);
+  return profile;
+}
+
+function trackOperatorProfile() {
+  let button, last;
+  function sync() {
+    const profile = readOperatorProfile();
+    if (profile.avatarUrl === last?.avatarUrl && profile.name === last?.name) return;
+    last = profile;
+    if (profile.avatarUrl) document.body.style.setProperty("--ef-account-portrait","url("+JSON.stringify(profile.avatarUrl)+")");
+    else document.body.style.removeProperty("--ef-account-portrait");
+    for (const notify of profileListeners) notify(profile);
+  }
+  const observer = new MutationObserver(sync);
+  function bind() {
+    observer.disconnect();
+    button?.removeEventListener("load",sync,true);
+    button = document.querySelector(accountTrigger);
+    if (button) {
+      observer.observe(button,{childList:true,subtree:true,characterData:true,attributes:true,
+        attributeFilter:["src","srcset","data-avatar-status","data-signed-out"]});
+      button.addEventListener("load",sync,true);
+    }
+    sync();
+  }
+  bind();
+  return {bind, retire() { if (button && !button.isConnected) bind(); },
+    dispose() {
+      observer.disconnect();
+      button?.removeEventListener("load",sync,true);
+      document.body.style.removeProperty("--ef-account-portrait");
+    }};
+}
+
 function readOperatorProfile() {
-  if (typeof document === "undefined") return { name: "管理员", avatarUrl: "" };
-  const btn =
-    document.querySelector('.wtg9ga_footArea button[aria-haspopup="menu"]') ||
-    document.querySelector('button[aria-haspopup="menu"][data-signed-out="false"]');
-  if (!btn) return { name: "管理员", avatarUrl: "" };
+  const btn = typeof document !== "undefined" && document.querySelector(accountTrigger);
+  if (!btn || btn.dataset.signedOut === "true") return { name: "管理员", avatarUrl: "" };
 
   let avatarUrl = "";
   const img = btn.querySelector('img.zSpNNG_image, [data-avatar-status="ready"] img, img');
   if (img) {
-    const src = (img.currentSrc || img.src || img.getAttribute("src") || "").trim();
+    const src = (img.src || img.currentSrc || img.getAttribute("src") || "").trim();
     if (src && /^(https?:|data:|blob:|\/)/.test(src)) avatarUrl = src;
   }
 
@@ -4349,6 +5745,9 @@ function warmWatchTextures() {
   if (typeof window === "undefined" || !window.requestIdleCallback || typeof Image !== "function") return;
   if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
   const urls = [
+    "/endfield-theme/assets/img/watch_shade.png",
+    "/endfield-theme/assets/img/watch_caption.png",
+    "/endfield-theme/assets/img/watch_horizon.png",
     "/endfield-theme/assets/img/bg_hud_settings_panel.png",
     "/endfield-theme/assets/watch_sprites/region_map_mask.png",
     "/endfield-theme/assets/img/bg_loading_dijiang_1.png",
@@ -4359,28 +5758,40 @@ function warmWatchTextures() {
     "/endfield-theme/assets/watch_sprites/business_card_topic_normal_1.png",
     "/endfield-theme/assets/img/common_deco_contour.png",
   ];
+  // Pre-decode the small default controls too. Otherwise dozens of requests
+  // contend with the first frame, even if the large rings are already cached.
+  for (const name of [
+    "watchfactory_bg","watchfactory_r_bg","adventurebook_icon","btn_techtree",
+    "ui_main_menu_prgs_nml","aim_button_bg01","btn_number_back02","quit_icon_bg",
+    "sns_icon","charfomation_icon","purchase_icon","ui_main_menu_banner_bg_1",
+    "ui_main_menu_prgs_nml_29329","ui_out2_ring","ui_main_menu_bg","ui_triangle_fx",
+    "ui_main_menu_logo_bloom","deco_inring01_1","aim_button_bg05","gem_enhance_icon",
+    "ui_main_menu_option_btn","quit_icon","ui_main_menu_btn01(bloom)","deco_btn01",
+    "deco_btn02","ui_main_menu_btn02(bloom)","deco_arrowline","button_bg01",
+    "shop_star_icon","btn_hubdata","power_storage_icon",
+    "storage_icon","ui_plus_fx","icon_equipmake",
+    ...[1,2,3,4].flatMap(i => ["rightbutton_bg0"+i,"aim_rightbutton_bg0"+i]),
+  ]) urls.push("/endfield-theme/assets/watch_sprites/"+name+".png");
+  for (const name of ["icon_secmenu_01","audio_normal","audio_mute","bg_sns_mask","icon_settings_video",
+    "icon_settings_account","icon_settings_key","icon_settings_language"])
+    urls.push("/endfield-theme/assets/img/"+name+".png");
   const next = () => {
-    while (urls.length && warmedImages.has(urls[0])) urls.shift();
-    if (!urls.length || !document.body?.hasAttribute("data-ef-enabled")) return;
-    const url = urls.shift();
-    const img = new Image();
-    img.decoding = "async";
-    img.fetchPriority = "low";
-    img.src = url;
-    warmedImages.set(url, img);
-    const scheduleNext = () => {
-      if (urls.length) window.requestIdleCallback(next);
-    };
-    if (typeof img.decode === "function") {
-      img.decode().catch(() => {}).finally(scheduleNext);
-    } else {
-      img.onload = img.onerror = () => {
-        img.onload = img.onerror = null;
-        scheduleNext();
-      };
+    if (!document.body?.hasAttribute("data-ef-enabled") || document.querySelector(".ef-wpc-overlay")) return;
+    const jobs = [];
+    while (urls.length && jobs.length < 4) {
+      const url = urls.shift();
+      if (warmedImages.has(url)) continue;
+      const img = new Image();
+      img.decoding = "async";
+      img.fetchPriority = "low";
+      warmedImages.set(url,img);
+      img.src = url;
+      jobs.push(img.decode?.().catch(() => warmedImages.delete(url)));
+      if (url.includes("ring.png") || url.includes("bg_loading") || url.includes("bg_hud")) break;
     }
+    if (urls.length) Promise.all(jobs).then(() => window.requestIdleCallback(next,{timeout:160}));
   };
-  window.requestIdleCallback(next);
+  window.requestIdleCallback(next,{timeout:180});
 }
 
 // The first settings frame used to request every navigation mask, texture
@@ -4608,8 +6019,8 @@ function makeWatchHubOverlay(React, controller) {
     const [panels, setPanels] = React.useState([]);
     const [rightMode, setRightMode] = React.useState("settings");
     const [convoTitle, setConvoTitle] = React.useState("PRTS 枢纽终端");
-    const [opName, setOpName] = React.useState("管理员");
-    const [opAvatar, setOpAvatar] = React.useState("");
+    const [terminalInfo, setTerminalInfo] = React.useState("");
+    const {name:opName, avatarUrl:opAvatar} = useOperatorProfile(React);
     const [recentSessions, setRecentSessions] = React.useState([]);
     const mapRef = React.useRef(null);
     const stageRef = React.useRef(null);
@@ -4742,13 +6153,17 @@ function makeWatchHubOverlay(React, controller) {
       enteredRef.current = false;
       navigationRef.current = false;
       if (!onSection) focusRef.current = document.activeElement;
+      if (cachedWatchScene) {
+        setScene(cachedWatchScene);
+        setShowLoading(false);
+      }
       setMounted(true);
       setPanels(readSidebarPanels());
       setRecentSessions(readWatchSessions(controller.getWatchServices()));
       setConvoTitle(readConversationTitle());
-      const prof = readOperatorProfile();
-      setOpName(prof.name);
-      setOpAvatar(prof.avatarUrl);
+      const project = document.querySelector(".WOwLGG_workspaceLabel,.wnFoaW_folderActive .wnFoaW_projectText");
+      const model = document.querySelector(".GRgSLq_select[aria-haspopup],.GRgSLq_row [data-slot*=model] button");
+      setTerminalInfo([project,model].map(node=>node?.textContent?.trim()).filter(Boolean).join("  /  "));
       setPage(0);
       controller.audio.play("open");
     }, [open, cfg.enabled, requestClose, reverseClose]);
@@ -5029,13 +6444,20 @@ function makeWatchHubOverlay(React, controller) {
       }));
 
       const rowRoot = "Content/WatchNode/canvas_watch/RightBottomNode/ScrollView/Viewport/ScrollViewContent/RightBotton";
-      const allItems = rightMode === "panels" ? panelGridItems : settingGridItems;
+      const extensions = settingGridItems.filter(item =>
+        /插件|扩展|服务连接|MCP|plugin|marketplace|extension|connector/i.test(item.label));
+      const tabs = {panels:"功能", settings:"设置"};
+      if (!panelGridItems.length) delete tabs.panels;
+      if (extensions.length) tabs.plugins = "扩展";
+      const modeKey = tabs[rightMode] ? rightMode : "settings";
+      const allItems = modeKey === "panels" ? panelGridItems : modeKey === "plugins" ? extensions :
+        settingGridItems.filter(item => !extensions.includes(item));
       const pageSize = RIGHT_CELL_PATHS.length;
       const pageCount = Math.ceil(allItems.length / pageSize);
       const currentPage = Math.min(page, Math.max(0, pageCount - 1));
       const rightItems = allItems.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
       const rowCount = Math.ceil(rightItems.length / 2);
-      const tileTitle = rightMode === "panels" ? "功能面板" : "设置分区";
+      const tileTitle = tabs[modeKey];
 
       const b = {
         "Content/WatchNode": { className: "ef-ugui-gpu" },
@@ -5119,47 +6541,6 @@ function makeWatchHubOverlay(React, controller) {
         "Content/WatchNode/canvas_watch/LeftBottomNode/QuitBtnNode/QuitBtn": {
           label: "停用主题并恢复原生界面", onClick: () => requestClose(() => controller.updateConfig({ enabled: false })),
         },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode": {
-          label: "新会话", onClick: triggerNewSession,
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode/CharInfoBtnShadow/Btn/Icon": {
-          spriteOverride: "sns_icon.png",
-          preserveAspect: true,
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/CharInfoBtnNode/CharInfoBtnShadow/Btn/Text": {
-          textOverride: "新会话",
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode": {
-          label: "Agent 预设", onClick: () => openWatchSettings("Agent 预设"),
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode/ActivityBtnShadow/Btn/Icon": {
-          spriteOverride: "charfomation_icon.png",
-          preserveAspect: true,
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/ActivityBtnNode/ActivityBtnShadow/Btn/Text": {
-          textOverride: "Agent 预设",
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode": {
-          label: "切换配色", onClick: cyclePreset,
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode/GachaBtnShadow/Btn/Icon01": {
-          spriteUrl: "/endfield-theme/assets/img/icon_settings_video.png",
-          colorOverride: [0.192, 0.192, 0.192, 1],
-          preserveAspect: true,
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/GachaBtnNode/GachaBtnShadow/Btn/Text": {
-          animateLabel: true, textOverride: "配色·" + (PRESET_LABEL[cfg.preset] || "自动"),
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode": {
-          label: "插件市场",
-          onClick: () => openWatchSettings("插件市场"),
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode/Btn/Icon": {
-          preserveAspect: true,
-        },
-        "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/PurchaseNode/PurchaseBtnNode/Btn/Text": {
-          textOverride: "插件市场",
-        },
         "Content/WatchNode/canvas_watch/HudBgShdow/TechtreeNode/TechtreeBtn": {
           label: "终末地主题设置", onClick: () => openWatchSettings("终末地主题"),
         },
@@ -5207,7 +6588,7 @@ function makeWatchHubOverlay(React, controller) {
             },
           },
             h("img", {
-              src: "/endfield-theme/assets/watch_sprites/business_card_topic_normal_1.png",
+              src: watchCardArt(cfg.cardArt),
               alt: "", className: "ef-ugui-op-bg",
             }),
             h("div", { className: "ef-ugui-op-avatar" },
@@ -5218,9 +6599,9 @@ function makeWatchHubOverlay(React, controller) {
               }),
             ),
             h("div", { className: "ef-ugui-op-meta" },
-              h("div", { className: "ef-ugui-op-uid" }, "ENDFIELD INDUSTRIES"),
+              h("div", { className: "ef-ugui-op-uid", title:terminalInfo || undefined }, terminalInfo || "ENDFIELD INDUSTRIES"),
               h("div", { className: "ef-ugui-op-row" },
-                h("span", { className: "ef-ugui-op-name" }, opName),
+                h("span", { className: "ef-ugui-op-name", title:cfg.operatorName || opName }, cfg.operatorName || opName),
               ),
               h("div", { className: "ef-ugui-op-status" }, h(WatchLabel, {value:busy ? "任务执行中" : "终端在线"})),
             ),
@@ -5256,23 +6637,23 @@ function makeWatchHubOverlay(React, controller) {
                     }, "暂无近期会话"),
                   ])),
             ),
-            h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle, "data-mode": rightMode, "data-paged": pageCount > 1 },
-              ...["panels", "settings"].map((mode) => h("button", {
-                key: mode, type: "button", "aria-pressed": rightMode === mode,
-                className: rightMode === mode ? "ef-ugui-btab active" : "ef-ugui-btab",
+            h("div", { className: "ef-ugui-banner-tabs", role: "group", "aria-label": tileTitle, "data-mode": modeKey, "data-count": Object.keys(tabs).length, "data-tab-index": Object.keys(tabs).indexOf(modeKey), "data-paged": pageCount > 1 },
+              ...Object.keys(tabs).map((mode) => h("button", {
+                key: mode, type: "button", "aria-pressed": modeKey === mode,
+                className: modeKey === mode ? "ef-ugui-btab active" : "ef-ugui-btab",
                 onClick: (e) => {
                   e.stopPropagation();
                   controller.audio.play("click");
                   selectRightMode(mode);
                 },
-              }, mode === "panels" ? "功能面板" : "设置分区")),
+              }, tabs[mode])),
               h("button", {
                 type: "button", className: "ef-ugui-btab ef-ugui-next", disabled: pageCount <= 1, "aria-hidden": pageCount <= 1,
                 "aria-label": "下一页",
                 onClick: (e) => {
                   e.stopPropagation();
                   controller.audio.play("click");
-                  selectRightMode(rightMode, (currentPage + 1) % pageCount);
+                  selectRightMode(modeKey, (currentPage + 1) % pageCount);
                 },
               }, h(WatchLabel, {value:(currentPage + 1) + " / " + pageCount})),
             ),
@@ -5307,6 +6688,48 @@ function makeWatchHubOverlay(React, controller) {
         };
       }
 
+      // Bind shortcuts to host actions. Never synthesize a session or workspace.
+      const basePath = "Content/WatchNode/canvas_watch/LeftBottomNode/LeftBottomNode01/";
+      const slots = [
+        ["CharInfoBtnNode","CharInfoBtnShadow/Btn/","Icon"],
+        ["ActivityBtnNode","ActivityBtnShadow/Btn/","Icon"],
+        ["GachaBtnNode","GachaBtnShadow/Btn/","Icon01"],
+        ["PurchaseNode/PurchaseBtnNode","Btn/","Icon"],
+      ];
+      const workspace = () => {
+        const target = document.querySelector(".WOwLGG_workspace,.GRgSLq_cardWorkspaceTrigger") ||
+          document.querySelector(".wnFoaW_projectRow.wnFoaW_folderActive,.wnFoaW_projectRow:has(.wnFoaW_folderActive)") ||
+          document.querySelector(".wnFoaW_projectRow");
+        if (!target) return showToast("暂无可用工作区");
+        requestClose(() => runAfterClose(() => {
+          if (target.matches(".wnFoaW_projectRow")) {
+            document.querySelector(".wtg9ga_root.wtg9ga_collapsed .wtg9ga_toggle")?.click();
+            target.scrollIntoView({block:"nearest",behavior:prefersStill?"instant":"smooth"});
+            target.focus({preventScroll:true});
+          } else target.click();
+        }));
+      };
+      const actions = { new:triggerNewSession, palette:cyclePreset, workspace };
+      const icons = { new:"/endfield-theme/assets/watch_sprites/sns_icon.png",
+        agent:"/endfield-theme/assets/watch_sprites/charfomation_icon.png",
+        palette:"/endfield-theme/assets/img/icon_settings_video.png",
+        workspace:"/endfield-theme/assets/watch_sprites/btn_techtree.png" };
+      slots.forEach(([node, child, icon], i) => {
+        const id = cfg.watchKeys[i];
+        const [label, english] = WATCH_ACTIONS[id];
+        const key = basePath + node;
+        const button = key + "/" + child;
+        b[key] = { label, onClick:actions[id] || (() => {
+          const dest = settingGridItems.find(item => item.label === label || item.label.toLowerCase() === english.toLowerCase());
+          if (dest) dest.onClick();
+          else if (id === "archive") showToast("未找到归档设置");
+          else openWatchSettings(label);
+        }) };
+        b[button+icon] = { spriteUrl:icons[id] || resolveSettingIconUrl(label,i),
+          colorOverride:[.192,.192,.192,1], preserveAspect:true };
+        b[button+"Text"] = { animateLabel:true, textOverride:id === "palette" ?
+          "配色·" + (PRESET_LABEL[cfg.preset] || "自动") : label };
+      });
       // Keep the four asymmetric card backgrounds, align each foreground pair as a unit.
       for (const [path, binding] of Object.entries(b)) {
         if (!path.includes("/LeftBottomNode01/") || !/\/Btn\/Icon(01)?$/.test(path)) continue;
@@ -5363,7 +6786,7 @@ function makeWatchHubOverlay(React, controller) {
         b[cellPath + "/Btn/Text"] = {
           textOverride: item.label,
           textColorOverride: [0.1, 0.11, 0.13, 1],
-          fontSizeOverride: item.label.length > 9 ? 16 : 20,
+          fontSizeOverride: item.label.length > 12 ? 15 : item.label.length > 6 ? 17 : 19,
           className: "ef-ugui-tile-label",
           styleOverride: { width: "127px", left: "calc(50% - 63.5px)", top: "88px", height: "40px", transform: "none" },
         };
@@ -5371,7 +6794,7 @@ function makeWatchHubOverlay(React, controller) {
 
       return { bindings: b, forceActivePaths: fActive, hidePaths: hPaths };
     }, [scene, sections, panels, recentSessions, navigateSession, convoTitle, rightMode, page, cfg.preset, cfg.sfxEnabled, cfg.motion,
-        cfg.customAvatar, opName, opAvatar, busy, arc,
+        prefersStill, cfg.customAvatar, cfg.operatorName, cfg.watchKeys, cfg.cardArt, terminalInfo, opName, opAvatar, busy, arc,
         requestClose, runAfterClose, triggerNewSession, openWatchSettings, cyclePreset, cycleMotion, toggleSfx, showToast, selectRightMode]);
 
     if (!mounted || !cfg.enabled) return null;
@@ -5414,24 +6837,96 @@ function makeWatchHubOverlay(React, controller) {
 
 
     // --- src/hud-overlay.js ---
+// The native usage pills, Cost Meter and Token Saver mount independently.
+// Their display:contents slot anchors exist even while a provider returns null.
+const composerStatsSlot = '[data-slot="conversation.composer.dock"]';
+function makeStatsEntrance() {
+  const pending = new Map();
+  const seen = new WeakSet();
+  let first = true;
+  function mount(slot) {
+    if (seen.has(slot) || !slot.closest("[data-composer-dock]")) return;
+    seen.add(slot);
+    let start;
+    const cold = first;
+    let readyTimer, deadline;
+    const observer = new MutationObserver(check);
+    function finish() {
+      observer.disconnect();
+      clearTimeout(readyTimer);
+      clearTimeout(deadline);
+      pending.delete(slot);
+      slot.removeAttribute("data-ef-stats-pending");
+    }
+    function check() {
+      if (!slot.isConnected) return finish();
+      const cost = slot.querySelector(".cm-dp,.cm-dp-status");
+      const saver = slot.querySelector(".st-strip");
+      const native = slot.querySelectorAll("[data-composer-stat]");
+      // An empty corner badge is optional. A disabled or failing provider
+      // must never hold up the rest of the dock indefinitely.
+      if (start === undefined) {
+        if (!slot.querySelector("[data-slot-item] > *")) return;
+        start = performance.now();
+        first = false;
+        deadline = setTimeout(finish, cold ? 680 : 440);
+      }
+      const builtins = slot.querySelectorAll('[data-slot-item][data-plugin*="dsh-client-ui-chat"]');
+      const waiting = native.length < Math.min(2,builtins.length) ||
+        (!saver && slot.querySelector('[data-plugin*="dsh-plugin-save-token"]')) ||
+        (!cost && slot.querySelector('[data-plugin*="dsh-cost-meter"]')) ||
+        (cost && /^(加载中|loading)/i.test(cost.textContent.trim()));
+      if (waiting) {
+        clearTimeout(readyTimer);
+        readyTimer = null;
+        return;
+      }
+      // Cost Meter registers after two 120 ms checks on initial launch.
+      // Do not restart this timer on streaming token counter updates.
+      if (!readyTimer) readyTimer = setTimeout(finish,
+        cold && !cost ? Math.max(45, 360 - (performance.now()-start)) : 45);
+    }
+    pending.set(slot,finish);
+    slot.setAttribute("data-ef-stats-pending","");
+    observer.observe(slot,{childList:true,subtree:true,characterData:true});
+    check();
+  }
+  for (const slot of document.querySelectorAll(composerStatsSlot)) mount(slot);
+  return {
+    mount,
+    retire() { for (const [slot,finish] of pending) if (!slot.isConnected) finish(); },
+    dispose() { for (const finish of pending.values()) finish(); },
+  };
+}
+
 // Track only changed branches. A streamed text node needs no selector queries,
 // and a detached subtree can be retired by testing the small set of live markers.
-function observeShellActivity(controller, setBusy, reduced) {
+function observeShellActivity(controller, setBusy, reduced, setActivity) {
   const popupFx = reduced ? null : makePopupMotion();
+  const stats = makeStatsEntrance();
+  const profile = trackOperatorProfile();
   const streams = new Set(document.querySelectorAll("[data-streaming]"));
   const approvals = new Set(document.querySelectorAll("[data-approval-key]"));
   let busy = streams.size > 0;
   let waiting = approvals.size > 0;
   let settleTimer;
   setBusy(busy);
-  const popup = '[role="dialog"],[role="menu"],[role="listbox"]';
-  const markers = '[data-streaming],[data-approval-key],' + popup;
+  const taskSelector = '[data-tool][data-state=running],[data-program-call][data-state=running]';
+  const running = new Set(document.querySelectorAll(taskSelector));
+  const report = () => setActivity(approvals.size ? -1 : running.size);
+  report();
+  const popup = '.IeL-4W_toast,[role="dialog"],[role="menu"],[role="listbox"]';
+  const markers = taskSelector + ',[data-streaming],[data-approval-key],' + popup + "," + composerStatsSlot + "," + accountTrigger;
   const visit = (node) => {
+    if (node.matches(accountTrigger)) return profile.bind();
+    if (node.matches(composerStatsSlot)) return stats.mount(node);
+    if (node.matches(taskSelector)) running.add(node);
     if (node.hasAttribute("data-streaming")) streams.add(node);
     if (node.hasAttribute("data-approval-key")) approvals.add(node);
     if (!node.matches(popup) || node.closest(".ef-hud-root,.ef-wpc-overlay,[data-ef-popup-tail]") ||
         node.matches('[data-shortcut-modal="settings"]')) return;
     popupFx?.show(node);
+    if (node.matches(".IeL-4W_toast")) return;
     if (node.closest("[data-shortcut-modal]") && !node.matches('[role="menu"],[role="listbox"]')) return;
     controller.audio.play("open");
     if (!reduced && node.matches('[role="dialog"]') && !node.classList.contains("ef-wpc-overlay")) {
@@ -5442,6 +6937,11 @@ function observeShellActivity(controller, setBusy, reduced) {
     let changed = false, retired = false;
     for (const m of changes) {
       if (m.type === "attributes") {
+        if (m.attributeName === "data-state") {
+          if (m.target.matches(taskSelector)) { running.add(m.target); changed = true; }
+          else if (running.delete(m.target)) changed = true;
+          continue;
+        }
         const items = m.attributeName === "data-streaming" ? streams : approvals;
         if (m.target.hasAttribute(m.attributeName)) items.add(m.target);
         else items.delete(m.target);
@@ -5449,23 +6949,24 @@ function observeShellActivity(controller, setBusy, reduced) {
         continue;
       }
       if (m.removedNodes.length) {
-        if (streams.size || approvals.size) changed = true;
-        if (popupFx?.size) retired = true;
+        if (streams.size || approvals.size || running.size) changed = true;
+        retired = true;
       }
       for (const node of m.addedNodes) {
         if (node.nodeType !== 1 || !node.isConnected ||
-            node.matches("[data-ef-popup-tail],.ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
+            node.matches(".ef-chat-exit,[data-ef-popup-tail],.ef-hud-root,.ef-boot-overlay,.ef-click-burst,.ef-scenery,.ef-wpc-overlay")) continue;
         if (node.matches(markers)) { visit(node); changed = true; }
         if (node.childElementCount && !node.closest(".ef-hud-root,[data-lexical-editor]")) {
           for (const child of node.querySelectorAll(markers)) { visit(child); changed = true; }
         }
       }
     }
-    if (retired) popupFx.retire();
+    if (retired) { stats.retire(); profile.retire(); if (popupFx?.size) popupFx.retire(); }
     if (!changed) return;
-    for (const list of [streams, approvals]) for (const node of list) if (!node.isConnected) list.delete(node);
+    for (const list of [streams, approvals, running]) for (const node of list) if (!node.isConnected) list.delete(node);
     if (approvals.size && !waiting) controller.audio.play("alert");
     waiting = approvals.size > 0;
+    report();
     if (streams.size) {
       clearTimeout(settleTimer);
       settleTimer = null;
@@ -5481,8 +6982,8 @@ function observeShellActivity(controller, setBusy, reduced) {
     }
   });
   obs.observe(document.body, { childList: true, subtree: true, attributes: true,
-    attributeFilter: ["data-streaming", "data-approval-key"] });
-  return () => { obs.disconnect(); popupFx?.dispose(); clearTimeout(settleTimer); };
+    attributeFilter: ["data-streaming", "data-approval-key", "data-state"] });
+  return () => { obs.disconnect(); stats.dispose(); profile.dispose(); popupFx?.dispose(); clearTimeout(settleTimer); };
 }
 
 function bindShellFeedback(controller, ripple, sound, reduced) {
@@ -5530,7 +7031,7 @@ function bindShellFeedback(controller, ripple, sound, reduced) {
   return () => { abort.abort(); for (const fx of bursts) fx.remove(); };
 }
 
-function makeHudOverlay(React, ReactDOM, controller) {
+function makeHudOverlay(React, ReactDOM, controller, t) {
   const h = React.createElement;
   const RadialBridge = React.memo(makeRadialSettingsBridge(React, ReactDOM, controller));
   const WatchHubOverlay = React.memo(makeWatchHubOverlay(React, controller));
@@ -5580,6 +7081,7 @@ function makeHudOverlay(React, ReactDOM, controller) {
 
   function HudOverlay() {
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
+    const [activity,setActivity] = React.useState(0);
     const [busy, setBusy] = React.useState(false);
     const [boot, setBoot] = React.useState(() => controller.shouldShowBoot());
     const [open, setOpen] = React.useState(false);
@@ -5613,7 +7115,7 @@ function makeHudOverlay(React, ReactDOM, controller) {
       previous?.cancel();
     }, []);
     React.useEffect(() => {
-      if (cfg.enabled && !reduced) return bindConversationMotion();
+      if (cfg.enabled) return bindConversationMotion(controller.getWatchServices()?.uiWorkspace?.selection, reduced, t);
     }, [cfg.enabled, reduced]);
 
     React.useEffect(() => controller.subscribe(setCfg), []);
@@ -5652,7 +7154,7 @@ function makeHudOverlay(React, ReactDOM, controller) {
     }, [cfg.enabled, reduced, done, close]);
     React.useEffect(() => {
       if (cfg.enabled)
-        return observeShellActivity(controller, setBusy, reduced);
+        return observeShellActivity(controller, setBusy, reduced, setActivity);
     }, [cfg.enabled, reduced]);
     React.useEffect(() => {
       if (cfg.enabled && (cfg.sfxEnabled || cfg.clickRipple && !reduced))
@@ -5662,6 +7164,8 @@ function makeHudOverlay(React, ReactDOM, controller) {
     if (!cfg.enabled) return null;
     return h("div", { className: "ef-hud-root" },
       cfg.hudChrome && h("div", { className: "ef-hud-titlebar-cluster", role: "group", "aria-label": "终末地快捷操作" },
+        h("span",{className:"ef-terminal-busy","data-live":activity < 0 ? "approval" : activity > 0 ? "running" : undefined,
+          "aria-hidden": !activity},activity < 0 ? "等待确认" : "任务执行中  /  " + String(activity).padStart(2,"0")),
         h("button", { type: "button", className: "ef-hud-btn ef-watch-key", "data-ef-watch": "", "aria-expanded": open || watchHomeOpen,
           onClick: () => controller.toggleWatchHub(), title: "终末地菜单  Alt + W", "aria-keyshortcuts": "Alt+W" },
           h("img", { src: "/endfield-theme/assets/watch_sprites/icon_explore.png", alt: "" }), "WATCH"),
@@ -5682,6 +7186,13 @@ function makeHudOverlay(React, ReactDOM, controller) {
 // Native settings.section and sidebar.footer.action. All controls remain usable with the skin disabled.
 const LOCALES = {
   zh: {
+    conversationLoading: "正在载入对话",
+    landingOverlay:"自定义前景", landingOverlayDesc:"叠放在自定义欢迎背景上，建议透明 PNG。",
+    landingMusic:"自定义场景音乐", landingMusicDesc:"仅在自定义欢迎页播放，跟随界面音效开关与音量。MP3，最大 12 MB。",
+    invalidMusic:"无法播放此 MP3，已保留原音乐", chooseMusic:"选择音乐", sceneMotion:"场景动态效果",
+    settingsPlate:"设置背景", settingsPlateIndustrial:"工业", settingsPlateScene:"场景", settingsPlatePlain:"纯净",
+    operatorName:"管理员名称", operatorNameDesc:"留空跟随账号昵称", cardArt:"名片背景", cardArtStandard:"默认", cardArtRidge:"样式 02", cardArtRelay:"样式 03",
+    hotkeys:"WATCH 快捷入口", hotkey:"按键", operator:"管理员",
     navTitle: "终末地主题", quickLabel: "终末地", quickOn: "关闭终末地主题", quickOff: "开启终末地主题",
     appearance: "界面", interaction: "交互与动效", sound: "声音",
     enabled: "启用终末地主题", enabledDesc: "关闭后恢复原生界面，保留当前偏好。",
@@ -5701,11 +7212,18 @@ const LOCALES = {
     customLandingLabel: "自定义场景副标", customLandingLabelDesc: "显示在主标题上方（输入含 / 的文本可替换整行 TALOS-II / ...）。",
     assistantName: "助手名称", assistantNameDesc: "显示在每条回复上方，留空恢复 PRTS。", resetAssistant: "恢复默认",
     customAssistantAvatar: "助手头像", customAssistantAvatarDesc: "仅用于聊天回复，建议使用方形图片。",
-    customAvatar: "Watch 左下角头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
+    customAvatar: "聊天与 WATCH 头像", customAvatarDesc: "留空则自动同步当前账号头像与昵称。",
     chooseImage: "选择图片", clearImage: "恢复默认", uploading: "上传中…", uploadFailed: "上传失败",
     on: "开", off: "关", reset: "恢复默认设置",
   },
   en: {
+    conversationLoading: "Loading conversation",
+    landingOverlay:"Custom foreground", landingOverlayDesc:"Overlays your custom scene. Use a transparent PNG.",
+    landingMusic:"Custom soundtrack", landingMusicDesc:"Plays on the custom welcome scene with UI audio enabled. MP3 up to 12 MB.",
+    invalidMusic:"Could not play this MP3. Previous track kept.", chooseMusic:"Choose MP3", sceneMotion:"Scene motion",
+    settingsPlate:"Settings backdrop", settingsPlateIndustrial:"Industrial", settingsPlateScene:"Scene", settingsPlatePlain:"Plain",
+    operatorName:"Operator name", operatorNameDesc:"Leave blank to use your account name", cardArt:"ID background", cardArtStandard:"Default", cardArtRidge:"Style 02", cardArtRelay:"Style 03",
+    hotkeys:"WATCH shortcuts", hotkey:"Key", operator:"Operator",
     navTitle: "Endfield Theme", quickLabel: "Endfield", quickOn: "Disable Endfield theme", quickOff: "Enable Endfield theme",
     appearance: "Appearance", interaction: "Interaction and motion", sound: "Audio",
     enabled: "Enable Endfield theme", enabledDesc: "Switch back to the original interface without losing your preferences.",
@@ -5725,7 +7243,7 @@ const LOCALES = {
     customLandingLabel: "Custom scene subtitle", customLandingLabelDesc: "Tag above the title (include '/' to replace the full TALOS-II / ... line).",
     assistantName: "Assistant name", assistantNameDesc: "Shown above replies. Clear to restore PRTS.", resetAssistant: "Reset",
     customAssistantAvatar: "Assistant avatar", customAssistantAvatarDesc: "Used only for replies. A square image works best.",
-    customAvatar: "Watch operator avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
+    customAvatar: "Chat and WATCH avatar", customAvatarDesc: "Leave empty to sync your DSH account avatar automatically.",
     chooseImage: "Choose image", clearImage: "Reset", uploading: "Uploading…", uploadFailed: "Upload failed",
     on: "On", off: "Off", reset: "Restore defaults",
   },
@@ -5809,9 +7327,29 @@ function makeSettingsPanel(React, controller, t) {
       else ready();
     };
     return h("span", { ref:slotRef, className: "ef-pref-thumb" + (avatar ? " ef-pref-thumb-avatar" : "") },
-      onscreen && h("img", { key: shown, src: shown, alt: "", decoding: "async", loading:"lazy", fetchPriority:"low" }),
+      onscreen && shown && h("img", { key: shown, src: shown, alt: "", decoding: "async", loading:"lazy", fetchPriority:"low" }),
       onscreen && next !== shown && h("img", { key: next, src: next, alt: "", decoding: "async",
         style: { opacity: 0 }, onLoad: reveal, onError: () => setFailed(src) }));
+  }
+
+  function playableMusic(file) {
+    return new Promise(resolve => {
+      const test = new Audio();
+      const url = URL.createObjectURL(file);
+      const finish = ok => {
+        clearTimeout(timer);
+        test.onloadedmetadata = test.onerror = null;
+        test.removeAttribute("src");
+        test.load();
+        URL.revokeObjectURL(url);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), 5000);
+      test.preload = "metadata";
+      test.onloadedmetadata = () => finish(test.duration > 0 && Number.isFinite(test.duration));
+      test.onerror = () => finish(false);
+      test.src = url;
+    });
   }
 
   function MediaPicker({ slot, field, value, defaultPreview, isAvatar }) {
@@ -5829,22 +7367,28 @@ function makeSettingsPanel(React, controller, t) {
       }
       setBusy(true);
       setErr("");
+      if (music && !(await playableMusic(file).catch(() => false))) {
+        setBusy(false);
+        setErr(t("invalidMusic"));
+        return;
+      }
       const res = await controller.uploadMedia(slot, file);
       setBusy(false);
       if (!res?.ok) setErr(res?.error || t("uploadFailed"));
     };
 
+    const music = slot === "music";
     const previewSrc = value || defaultPreview;
     return h("div", { className: "ef-pref-row", key: field },
       h("div", { className: "ef-pref-copy" },
         h("span", null, t(field)),
         h("small", null, err ? `${t("uploadFailed")}: ${err}` : t(field + "Desc"))),
       h("div", { className: "ef-pref-controls" },
-        h(MediaPreview, { src: previewSrc, fallback: defaultPreview, avatar: isAvatar }),
+        music ? (value && h("span",null,"MP3 ✓")) : previewSrc && h(MediaPreview, { src: previewSrc, fallback: defaultPreview, avatar: isAvatar }),
         h("input", {
           ref: inputRef,
           type: "file",
-          accept: "image/png,image/jpeg,image/webp,image/gif",
+          accept: music ? "audio/mpeg,.mp3" : "image/png,image/jpeg,image/webp,image/gif",
           style: { display: "none" },
           onChange: onFile,
         }),
@@ -5853,7 +7397,7 @@ function makeSettingsPanel(React, controller, t) {
           className: "ef-pref-action",
           disabled: busy,
           onClick: () => inputRef.current?.click(),
-        }, busy ? t("uploading") : t("chooseImage")),
+        }, busy ? t("uploading") : t(music ? "chooseMusic" : "chooseImage")),
         h("button", {
           type: "button",
           className: "ef-pref-action",
@@ -5879,6 +7423,7 @@ function makeSettingsPanel(React, controller, t) {
   }
 
   function SettingsPanel() {
+    const profile = useOperatorProfile(React);
     const [cfg, setCfg] = React.useState(() => controller.getConfig());
     const [unavailable, setUnavailable] = React.useState(false);
     React.useEffect(() => controller.subscribe(setCfg), []);
@@ -5899,7 +7444,7 @@ function makeSettingsPanel(React, controller, t) {
           description && h("small", null, t(description))),
         h("div", { className: "ef-pref-controls" }, extra, control));
     const group = (name, ...rows) =>
-      h("section", { className: "ef-pref-group", "aria-label": t(name) },
+      h("section", { className: "ef-pref-group", "data-pref-group":name, "aria-label": t(name) },
         h("h3", null, t(name)), ...rows);
     const action = (name, onClick, disabled = false) =>
       h("button", { type: "button", className: "ef-pref-action", onClick, disabled }, t(name));
@@ -5925,6 +7470,7 @@ function makeSettingsPanel(React, controller, t) {
       group("appearance",
         toggle("enabled", "enabledDesc"),
         choices("preset", ["follow", "dark", "light"]),
+        choices("settingsPlate", ["industrial","scene","plain"]),
         choices("fonts", ["full", "system"]),
         choices("chamfer", ["full", "subtle", "off"]),
         toggle("radialSettings", "radialSettingsDesc"),
@@ -5939,7 +7485,24 @@ function makeSettingsPanel(React, controller, t) {
       group("sound",
         toggle("sfxEnabled", null, action("testSfx", () => controller.audio.play("complete"), !cfg.enabled || !cfg.sfxEnabled)),
         slider("sfxVolume", cfg.sfxEnabled)),
+      group("hotkeys", ...cfg.watchKeys.map((key, index) =>
+        h("div", { className: "ef-pref-row", key: index },
+          h("label", { htmlFor: "ef-key-" + index }, t("hotkey") + " 0" + (index+1)),
+          h("select", { id:"ef-key-" + index, value:key, onChange:e => {
+            const keys = [...cfg.watchKeys];
+            const other = keys.indexOf(e.target.value);
+            if (other >= 0) keys[other] = keys[index];
+            keys[index] = e.target.value;
+            save("watchKeys", keys);
+          } }, ...Object.entries(WATCH_ACTIONS).map(([id, names]) =>
+              h("option", {value:id, key:id}, names[t("operator") === "Operator" ? 1 : 0])))))),
       group("mediaGroup",
+        row("operatorName", h(TextField, {field:"operatorName", value:cfg.operatorName, fallback:""}), "operatorNameDesc"),
+        choices("cardArt", ["standard","ridge","relay"]),
+        h("div", {className:"ef-id-preview", key:cfg.cardArt, style:{ backgroundImage: "linear-gradient(90deg,#111e,#1114),url(" + watchCardArt(cfg.cardArt) + ")" }},
+          h("img",{ src:cfg.customAvatar || profile.avatarUrl || "/endfield-theme/assets/img/avatar_operator.png", alt:"" }),
+          h("div",null,h("small", null, "ENDFIELD INDUSTRIES"),h("strong", null,cfg.operatorName || profile.name || t("operator"))),
+          h("span",null, "ID")) ,
         row("assistantName", h(TextField, { field: "assistantName", value: cfg.assistantName, fallback: "PRTS" }), "assistantNameDesc"),
         h(MediaPicker, {
           slot: "assistantAvatar", field: "customAssistantAvatar", value: cfg.customAssistantAvatar,
@@ -5953,11 +7516,14 @@ function makeSettingsPanel(React, controller, t) {
           slot: "landingBg", field: "customLandingBg", value: cfg.customLandingBg,
           defaultPreview: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png",
         }),
+        h(MediaPicker, {slot:"overlay", field:"landingOverlay", value:cfg.landingOverlay}),
+        h(MediaPicker, {slot:"music", field:"landingMusic", value:cfg.landingMusic}),
+        toggle("sceneMotion"),
         row("customLandingTitle", h(TextField, { field: "customLandingTitle", value: cfg.customLandingTitle, fallback: "自定义场景" }), "customLandingTitleDesc"),
         row("customLandingLabel", h(TextField, { field: "customLandingLabel", value: cfg.customLandingLabel, fallback: "CUSTOM", maxLength: 28 }), "customLandingLabelDesc"),
         h(MediaPicker, {
           slot: "avatar", field: "customAvatar", value: cfg.customAvatar,
-          defaultPreview: "/endfield-theme/assets/img/avatar_operator.png",
+          defaultPreview: profile.avatarUrl || "/endfield-theme/assets/img/avatar_operator.png",
           isAvatar: true,
         })),
       h("div", { className: "ef-pref-footer" }, action("reset", () => controller.resetConfig())));
@@ -5994,7 +7560,16 @@ const EF_SCENES = [
   { id: "dijiang", title: "帝江号", label: "DIJIANG", image: "/endfield-theme/assets/img/bg_loading_dijiang_1.png" },
   { id: "valley", title: "四号谷地", label: "VALLEY IV", image: "/endfield-theme/assets/img/bg_loading_map01_lv001_1.png" },
   { id: "wuling", title: "武陵", label: "WULING", image: "/endfield-theme/assets/img/bg_loading_map02_lv005_1.png" },
+  { id:"prts", title:"PRTS 终端", label:"ARCHIVE", image:"/endfield-theme/assets/img/bg_prts_main_2.png" },
 ];
+
+function syncLandingPlate(body, cfg, scheme) {
+  let id;
+  try { id = localStorage.getItem("ef-landing-scene"); } catch {}
+  const scene = EF_SCENES.find(item => item.id === id);
+  const src = scene?.image || cfg.customLandingBg || EF_SCENES[scheme === "light" ? 1 : 0].image;
+  body.style.setProperty("--ef-current-scene", "url(" + JSON.stringify(src) + ")");
+}
 
 function makeLanding(React, ReactDOM, controller) {
   const h = React.createElement;
@@ -6011,6 +7586,7 @@ function makeLanding(React, ReactDOM, controller) {
     const imgRef = React.useRef(null);
     const prevImgRef = React.useRef(null);
 
+    const music = React.useRef(null);
     const live = cfg.enabled && cfg.heroStage && !!ReactDOM?.createPortal;
     const scenes = React.useMemo(() => (
       cfg.customLandingBg
@@ -6034,8 +7610,60 @@ function makeLanding(React, ReactDOM, controller) {
     const index = foundIdx >= 0 ? foundIdx : (cfg.customLandingBg ? 0 : (scheme === "light" ? 1 : 0));
     const requested = scenes[index];
     const [scene, display] = React.useState(requested);
+    // Keep music local to the selected user scene. Resume only after a
+    // gesture if media autoplay is blocked. Stop on hide, exit and teardown.
+    React.useEffect(() => {
+      if (!live || !pane || scene.id !== "custom" || !cfg.landingMusic || !cfg.sfxEnabled || typeof Audio !== "function") return;
+      const track = music.current = new Audio(cfg.landingMusic);
+      track.loop = true;
+      track.volume = controller.getConfig().sfxVolume * .55;
+      let closed = false, failed = false, pending = false;
+      const detach = () => {
+        document.removeEventListener("pointerdown",retry,true);
+        document.removeEventListener("keydown",retry,true);
+      };
+      const retry = () => { detach(); sync(); };
+      const sync = () => {
+        if (closed || failed) return;
+        if (document.hidden || document.body.hasAttribute("data-ef-surface-open")) {
+          track.pause();
+          detach();
+        } else if (track.paused && !pending) {
+          pending = true;
+          track.play().catch(error => {
+            if (closed || error.name === "AbortError") return;
+            if (error.name !== "NotAllowedError") { failed = true; return; }
+            document.addEventListener("pointerdown",retry,true);
+            document.addEventListener("keydown",retry,true);
+          }).finally(() => { pending = false; });
+        }
+      };
+      sync();
+      const watch = new MutationObserver(sync);
+      watch.observe(document.body, {attributes:true,attributeFilter:["data-ef-surface-open"]});
+      document.addEventListener("visibilitychange",sync);
+
+      return () => {
+        watch.disconnect();
+        document.removeEventListener("visibilitychange",sync);
+        closed = true;
+        detach();
+        track.pause();
+        track.removeAttribute("src");
+        track.load();
+        music.current = null;
+      };
+    }, [live,pane,scene.id,cfg.landingMusic,cfg.sfxEnabled]);
+    React.useEffect(() => { if (music.current) music.current.volume = cfg.sfxVolume * .55; }, [cfg.sfxVolume]);
     const [failedImage, fail] = React.useState(null);
     const fallback = EF_SCENES[scheme === "light" ? 1 : 0];
+    useLayout(() => {
+      if (!live || !scene.image) return;
+      const body = document.body;
+      const url = "url(" + JSON.stringify(scene.image) + ")";
+      body.style.setProperty("--ef-current-scene", url);
+      // Retain the last decoded scene while the native chat replaces the hero.
+    }, [scene.image,live]);
     const target = requested.image === failedImage ? fallback : requested;
     const nextScene = scenes[(index + 1) % scenes.length];
     const [prevScene, setPrevScene] = React.useState(null);
@@ -6147,7 +7775,7 @@ function makeLanding(React, ReactDOM, controller) {
     if (!live) return null;
     return h(React.Fragment, null,
       pane && ReactDOM.createPortal(
-        h("div", { className: "ef-scenery", ref: scenery, "data-scene": scene.id, "aria-hidden": true },
+        h("div", { className: "ef-scenery", ref: scenery, "data-drift": cfg.sceneMotion && cfg.motion === "extreme" ? "on" : undefined, "data-scene": scene.id, "aria-hidden": true },
           prevScene && h("img", {
             key: prevScene.image,
             ref: prevImgRef,
@@ -6168,6 +7796,13 @@ function makeLanding(React, ReactDOM, controller) {
             onError: () => fail(scene.image),
             onLoad: (e) => e.currentTarget.setAttribute("data-ready", "1"),
           }),
+          h("div", {className:"ef-foreground", "data-active":scene.id === "custom"},
+            cfg.landingOverlay && (scene.id === "custom" || prevScene?.id === "custom") &&
+              h("img",{key:cfg.landingOverlay,src:cfg.landingOverlay,alt:"",decoding:"async",
+                onLoad:e=>e.currentTarget.setAttribute("data-ready","")})),
+          h("div", {className:"ef-archive-legend"},
+            h("span", null, "PRTS"), h("span", null, "ARCHIVE  /  04"),
+            h("i"), h("small", null, "ENDFIELD INDUSTRIES")),
           h("img", { className: "ef-title-art", "data-ef-node": "Main/PRTSBase/Top", alt: "", src: "/endfield-theme/assets/img/login_logo01.png" })
         ), pane),
       h("span", { className: "ef-hero-emblem", ref: anchor },
@@ -6717,7 +8352,7 @@ body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-ugui-hint {
 function buildWatchPolish() {
   return `
 .ef-wpc-overlay {
-  background-color: transparent;
+  background: #0b1015;
   isolation: isolate;
   outline: none;
   contain: layout paint;
@@ -6742,7 +8377,7 @@ function buildWatchPolish() {
   will-change: transform, opacity;
 }
 .ef-wpc-vignette {
-  background: radial-gradient(ellipse at 50% 46%, rgba(7,11,14,.12) 8%, rgba(7,11,14,.37) 63%, rgba(6,8,10,.66) 100%);
+  background: url('/endfield-theme/assets/img/watch_shade.png') center / 100% 100% no-repeat;
 }
 .ef-ugui-gpu {
   will-change: transform, opacity;
@@ -6847,7 +8482,7 @@ function buildWatchPolish() {
   width: var(--ef-map-extent); height: var(--ef-map-extent); pointer-events: none;
 }
 .ef-map-horizon {
-  background: linear-gradient(180deg, rgba(5,12,15,.52), transparent 28%);
+  background: url('/endfield-theme/assets/img/watch_horizon.png') center / 100% 100% no-repeat;
 }
 .ef-map-sites { position: absolute; inset: 0; pointer-events: none; }
 .ef-map-sites button { pointer-events: auto; }
@@ -6864,7 +8499,7 @@ function buildWatchPolish() {
   position: absolute; left: 50%; top: -62px; transform: translateX(-50%);
   display: flex; align-items: center; justify-content: center;
   font-weight: 700; font-size: 22px; letter-spacing: .09em;
-  background: linear-gradient(90deg, transparent, #070c12a6 24% 76%, transparent);
+  background: url('/endfield-theme/assets/img/watch_caption.png') center / 100% 100% no-repeat;
   padding: 4px 46px;
   color: #ffe638; white-space: nowrap; pointer-events: none;
   text-shadow: 0 1px 4px #020507;
@@ -6919,7 +8554,7 @@ function buildWatchPolish() {
   position: absolute; top: calc(100% + 20px); left: 50%;
   width: 470px; transform: translateX(-50%);
   text-shadow: 0 2px 5px #050709, 0 0 12px #060b10;
-  background: linear-gradient(90deg, transparent, #0a1016a8 22% 78%, transparent);
+  background: url('/endfield-theme/assets/img/watch_caption.png') center / 100% 100% no-repeat;
   padding: 6px 0 8px;
 }
 .ef-map-caption {
@@ -7036,7 +8671,7 @@ function buildWatchPolish() {
   overflow: visible;
   display: block;
   border-radius: 5px;
-  background: linear-gradient(155deg, rgba(20, 24, 30, 0.94), rgba(11, 14, 18, 0.96));
+  background: rgba(15,19,24,.95);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .ef-ugui-sessions-box {
@@ -7218,8 +8853,15 @@ const DEFAULT_CFG = {
   radialSettings: true,
   heroStage: true,
   clickRipple: true,
+  settingsPlate: "industrial",
+  operatorName: "",
+  cardArt: "standard",
+  watchKeys: ["new", "agent", "palette", "market"],
   customWatchBg: "",
   customLandingBg: "",
+  landingOverlay: "",
+  landingMusic: "",
+  sceneMotion: true,
   customLandingTitle: "自定义场景",
   customLandingLabel: "CUSTOM",
   customAvatar: "",
@@ -7232,7 +8874,10 @@ const STORAGE_KEY = "dsh_endfield_theme_cfg_v2";
 function loadLocalFallback() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULT_CFG, ...JSON.parse(raw) } : { ...DEFAULT_CFG };
+    const result = raw ? { ...DEFAULT_CFG, ...JSON.parse(raw) } : { ...DEFAULT_CFG };
+    result.watchKeys = DEFAULT_CFG.watchKeys.map((fallback,i) =>
+      Object.hasOwn(WATCH_ACTIONS,result.watchKeys?.[i]) ? result.watchKeys[i] : fallback);
+    return result;
   } catch {
     return { ...DEFAULT_CFG };
   }
@@ -7303,7 +8948,7 @@ function createPlugin(React, ReactDOM) {
       // A slider can produce dozens of values per second. Keep the final value,
       // and never let an older POST finish after the next one.
       const mediaFields = {
-        watchBg: "customWatchBg", landingBg: "customLandingBg",
+        watchBg: "customWatchBg", landingBg: "customLandingBg", overlay: "landingOverlay", music: "landingMusic",
         avatar: "customAvatar", assistantAvatar: "customAssistantAvatar",
       };
       const applyMedia = (slot, data) => {
@@ -7346,7 +8991,7 @@ function createPlugin(React, ReactDOM) {
         }
       };
 
-      const domKeys = ["enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
+      const domKeys = ["plate", "enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
       function setFlag(body, name, value) {
         const attr = "data-ef-" + name;
         if (body.getAttribute(attr) !== value) body.setAttribute(attr, value);
@@ -7356,6 +9001,8 @@ function createPlugin(React, ReactDOM) {
         body.style.removeProperty("--ef-grid-alpha");
         body.style.removeProperty("--ef-assistant-name");
         body.style.removeProperty("--ef-assistant-avatar");
+        body.style.removeProperty("--ef-portrait");
+        body.style.removeProperty("--ef-current-scene");
       }
       const syncDomAndTheme = (prev) => {
         const motion = effectiveConfig().motion;
@@ -7378,10 +9025,17 @@ function createPlugin(React, ReactDOM) {
             setFlag(b, "chamfer", cfg.chamfer);
             setFlag(b, "hud", cfg.hudChrome ? "1" : "0");
             setFlag(b, "motion", motion);
+            setFlag(b, "plate", cfg.settingsPlate);
+            if (!prev?.enabled || prev.customLandingBg !== cfg.customLandingBg || prev.preset !== cfg.preset)
+              syncLandingPlate(b,cfg,resolvedScheme());
             setFlag(b, "fonts", cfg.fonts);
             setFlag(b, "hero", cfg.heroStage ? "1" : "0");
             if (!prev?.enabled || prev.assistantName !== cfg.assistantName) {
               b.style.setProperty("--ef-assistant-name", JSON.stringify(cfg.assistantName || "PRTS"));
+            }
+            if (!prev?.enabled || prev.customAvatar !== cfg.customAvatar) {
+              if (cfg.customAvatar) b.style.setProperty("--ef-portrait","url(" + JSON.stringify(cfg.customAvatar) + ")");
+              else b.style.removeProperty("--ef-portrait");
             }
             if (!prev?.enabled || prev.customAssistantAvatar !== cfg.customAssistantAvatar) {
               if (cfg.customAssistantAvatar) b.style.setProperty("--ef-assistant-avatar", "url(" + JSON.stringify(cfg.customAssistantAvatar) + ")");
@@ -7400,7 +9054,7 @@ function createPlugin(React, ReactDOM) {
       };
 
       const visualKeys = ["enabled", "preset", "chamfer", "fonts", "heroStage", "hudChrome",
-        "radialSettings", "customAssistantAvatar", "assistantName"];
+        "settingsPlate", "cardArt", "customAvatar", "radialSettings", "customAssistantAvatar", "assistantName"];
       let presented = cfg;
       function presentConfig(prev) {
         const commit = () => {
@@ -7595,7 +9249,7 @@ function createPlugin(React, ReactDOM) {
         if (!style) {
           style = document.createElement("style");
           style.id = STYLE_ID;
-          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish()].join("\n");
+          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish(), buildTerminalStyles()].join("\n");
           document.head.appendChild(style);
         }
         return () => {
@@ -7710,7 +9364,7 @@ function createPlugin(React, ReactDOM) {
             id: "endfield-hud",
             order: 5,
           },
-          makeHudOverlay(React, ReactDOM, controller),
+          makeHudOverlay(React, ReactDOM, controller, t),
         ),
       );
 

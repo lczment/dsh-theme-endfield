@@ -34,8 +34,15 @@ export const DEFAULT_CONFIG = Object.freeze({
   radialSettings: true,
   heroStage: true,
   clickRipple: true,
+  settingsPlate: "industrial",
+  operatorName: "",
+  cardArt: "standard",
+  watchKeys: ["new", "agent", "palette", "market"],
   customWatchBg: "",
   customLandingBg: "",
+  landingOverlay: "",
+  landingMusic: "",
+  sceneMotion: true,
   customLandingTitle: "自定义场景",
   customLandingLabel: "CUSTOM",
   customAvatar: "",
@@ -50,7 +57,7 @@ const FONTS = new Set(["full", "system"]);
 
 const MEDIA_SLOT_TO_KEY = Object.freeze({
   watchBg: "customWatchBg",
-  landingBg: "customLandingBg",
+  landingBg: "customLandingBg", overlay: "landingOverlay", music: "landingMusic",
   avatar: "customAvatar",
   assistantAvatar: "customAssistantAvatar",
 });
@@ -119,7 +126,17 @@ export function sanitizeConfig(raw) {
     radialSettings: typeof src.radialSettings === "boolean" ? src.radialSettings : DEFAULT_CONFIG.radialSettings,
     heroStage: typeof src.heroStage === "boolean" ? src.heroStage : DEFAULT_CONFIG.heroStage,
     clickRipple: typeof src.clickRipple === "boolean" ? src.clickRipple : DEFAULT_CONFIG.clickRipple,
+    settingsPlate: ["industrial", "scene", "plain"].includes(src.settingsPlate) ? src.settingsPlate : "industrial",
+    operatorName: typeof src.operatorName === "string" ? src.operatorName.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 24) : "",
+    cardArt: ["standard", "ridge", "relay"].includes(src.cardArt) ? src.cardArt : "standard",
+    watchKeys: DEFAULT_CONFIG.watchKeys.map((fallback, i) => {
+      const key = src.watchKeys?.[i];
+      return ["new","agent","palette","market","model","archive","workspace","theme","account"].includes(key) ? key : fallback;
+    }),
     customWatchBg: sanitizeMediaUrl(src.customWatchBg),
+    landingOverlay: sanitizeMediaUrl(src.landingOverlay),
+    landingMusic: typeof src.landingMusic === "string" && /^\/endfield-theme\/media\/music\.mp3(?:\?v=\d+)?$/.test(src.landingMusic) ? src.landingMusic : "",
+    sceneMotion: src.sceneMotion !== false,
     customLandingBg: sanitizeMediaUrl(src.customLandingBg),
     customLandingTitle: typeof src.customLandingTitle === "string" ? src.customLandingTitle.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 24) || "自定义场景" : "自定义场景",
     customLandingLabel: typeof src.customLandingLabel === "string" ? src.customLandingLabel.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 28) || "CUSTOM" : "CUSTOM",
@@ -179,6 +196,22 @@ async function readBinaryBody(request, maxBytes) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+// An ID3 tag alone is not audio. Require a Layer III frame before
+// replacing a previously playable track, even for direct media uploads.
+function hasAudioFrame(buf) {
+  let start = 0;
+  if (buf.length >= 10 && buf.toString("ascii",0,3) === "ID3") {
+    start = 10 + ((buf[6]&127)<<21) + ((buf[7]&127)<<14) + ((buf[8]&127)<<7) + (buf[9]&127);
+  }
+  const end = Math.min(buf.length - 24,start + 4096);
+  for (let i = start; i < end; i++) {
+    if (buf[i] !== 255 || (buf[i+1] & 0xe6) !== 0xe2 || (buf[i+1]&24) === 8) continue;
+    const bitrate = buf[i+2] >> 4;
+    if (bitrate > 0 && bitrate < 15 && (buf[i+2]&12) !== 12) return true;
+  }
+  return false;
 }
 
 function detectImageExt(buf, contentType) {
@@ -302,9 +335,9 @@ export function apply(ctx) {
               sendJson(response, 400, { error: "Empty image body" });
               return;
             }
-            const ext = detectImageExt(buf, request.headers?.["content-type"]);
+            const ext = slot === "music" ? (hasAudioFrame(buf) ? ".mp3" : null) : detectImageExt(buf, request.headers?.["content-type"]);
             if (!ext) {
-              sendJson(response, 400, { error: "Unsupported image format" });
+              sendJson(response, 400, { error: slot === "music" ? "Expected MP3 audio" : "Unsupported image format" });
               return;
             }
             await mkdir(mediaDir, { recursive: true });
