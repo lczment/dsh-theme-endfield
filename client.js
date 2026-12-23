@@ -60,6 +60,8 @@ const ENDFIELD_TOKENS = {
   "--dsw-alias-label-secondary": { light: "#44464B", dark: "#BCBDBF" },
   "--dsw-alias-label-tertiary": { light: "#6A6D73", dark: "#989B9D" },
   "--dsw-alias-label-caption": { light: "#67696C", dark: "#909394" },
+  "--dsw-alias-label-deep-diving": { light: "#5A5D63", dark: "#ADB0B1" },
+  "--dsw-alias-label-deep-diving-shimmer": { light: "#141414", dark: "#FFEC1F" },
   "--dsw-alias-label-dimmed": { light: "#B8B7B0", dark: "#3A3E47" },
 
   "--dsw-alias-markdown-citation": { light: "#DAD8D0", dark: "#303030" },
@@ -111,12 +113,28 @@ const ENDFIELD_TOKENS = {
   "--dsw-specific-tip": { light: "#EAE9E4", dark: "#262626" },
 };
 
-function buildTokensForPreset(preset) {
-  if (preset !== "light" && preset !== "dark") return ENDFIELD_TOKENS;
+const RADIUS_TOKENS = new Set([
+  "--dsw-radius-sm",
+  "--dsw-radius-md",
+  "--dsw-radius-lg",
+  "--dsw-radius-xl",
+  "--dsw-radius-panel",
+]);
+
+function buildTokensForPreset(preset, nativeRadius = false) {
+  let tokens = ENDFIELD_TOKENS;
+  if (preset === "light" || preset === "dark") {
+    const out = {};
+    for (const [key, pair] of Object.entries(ENDFIELD_TOKENS)) {
+      const val = pair[preset];
+      out[key] = { light: val, dark: val };
+    }
+    tokens = out;
+  }
+  if (!nativeRadius) return tokens;
   const out = {};
-  for (const [key, pair] of Object.entries(ENDFIELD_TOKENS)) {
-    const val = pair[preset];
-    out[key] = { light: val, dark: val };
+  for (const [key, pair] of Object.entries(tokens)) {
+    if (!RADIUS_TOKENS.has(key)) out[key] = pair;
   }
   return out;
 }
@@ -2045,9 +2063,12 @@ body[data-ef-enabled="1"] :is(.hKdVjq_summary,.cr4P6W_summary,.iFrn8G_summary,.V
 body[data-ef-enabled="1"] :is(.hKdVjq_errorSummary,.cr4P6W_errorSummary,.LOmM4q_turnErrorMessage,.m2i3Fa_error) {
   border-inline-start:3px solid var(--ef-bad); padding-inline-start:10px;
 }
-body[data-ef-enabled="1"] .V4vHZW_runningText::before {
-  content:""; display:inline-block; width:14px; height:14px; vertical-align:-2px; margin-inline-end:6px;
-  mask:url('/endfield-theme/assets/img/sns_icon_task.png') center/contain no-repeat; background:var(--ef-mark);
+body[data-ef-enabled="1"] .V4vHZW_runningIcon > * { display:none !important; }
+body[data-ef-enabled="1"] .V4vHZW_runningIcon::before {
+  content:""; position:absolute; inset:0;
+  mask:url('/endfield-theme/assets/img/sns_icon_task.png') center/contain no-repeat;
+  -webkit-mask:url('/endfield-theme/assets/img/sns_icon_task.png') center/contain no-repeat;
+  background:var(--ef-mark);
 }
 /* Each provider can return null on mount. The slot anchors exist before
    their controls do, so reserve the track and baseline from the first paint. */
@@ -2235,7 +2256,7 @@ body[data-ef-enabled="1"] .ef-place .ef-place-meta[data-old] { left:46px; }
   }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_primary,.ef-pref-action,.AhNOcG_copyButton,.GRgSLq_add):active { scale:.95; }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_pending,.mwbuSa_wrap,.ef-id-preview,.n-Yh7q_gallery,.EEnIVa_card,.VJlF5q_thinkBody,.hKdVjq_bodyWrap,.cr4P6W_bodyWrap) { animation:ef-receive .18s var(--ef-ease-out); }
-  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]):not([data-ef-surface-open]) .V4vHZW_runningText::before { animation:ef-signal .86s ease-in-out infinite alternate; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]):not([data-ef-surface-open]) .V4vHZW_runningIcon::before { animation:ef-signal .86s ease-in-out infinite alternate; }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-wpc-overlay:not([data-ef-parked]) .ef-map-pin[data-status=busy] .ef-map-base { animation:ef-signal .92s ease-in-out infinite alternate; }
 }
 /* Keep native per-turn collapsing, approvals and copy targets intact. */
@@ -2350,6 +2371,74 @@ body[data-ef-plate=scene] .AnXs9G_nav { background:color-mix(in srgb,var(--ef-su
   body[data-ef-surface-open] .ef-landscape { animation-play-state:paused!important; }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-chat-call-id] :is([data-tool],[data-program-call]) { transition:border-color 170ms; }
 }
+`;
+}
+
+// Optional compatibility layer: restore the host's own corner radii on regular
+// DSH controls without touching the Endfield palette, type, motion or Watch UI.
+function buildNativeRadiusStyles() {
+  const b = 'body[data-ef-enabled="1"][data-ef-native-radius="1"]';
+  return `
+${b} .wtg9ga_root:not(.wtg9ga_collapsed) .wtg9ga_newSession {
+  border-radius: var(--dsw-radius-md) !important;
+  clip-path: none !important;
+}
+${b} :is(.wtg9ga_panelRow,.wnFoaW_sessionRow,.wnFoaW_projectRow) {
+  border-radius: var(--dsw-radius-md) !important;
+}
+${b} :is(.LOmM4q_bubble,.LOmM4q_userRow ._0b_jRq_bubble,.LOmM4q_userRow [data-message-bubble],[data-message-bubble]) {
+  border-radius: var(--dsw-radius-xl) !important;
+}
+${b} .LOmM4q_fileCard {
+  border-radius: var(--dsw-radius-lg) !important;
+}
+${b} pre {
+  border-radius: 0 !important;
+  border: 0 !important;
+}
+${b} .AhNOcG_block {
+  border-radius: var(--dsl-code-block-border-radius, var(--dsw-radius-lg)) !important;
+}
+${b} .AhNOcG_card {
+  border-radius: 0 !important;
+  border: 0 !important;
+}
+${b} :is([data-code-block-banner],.AhNOcG_banner) {
+  border-radius: var(--dsl-code-block-border-radius, var(--dsw-radius-lg))
+    var(--dsl-code-block-border-radius, var(--dsw-radius-lg)) 0 0 !important;
+}
+${b} .n-Yh7q_gallery { background-color: transparent !important; }
+${b} .n-Yh7q_frame { border-radius: var(--dsw-radius-xl) !important; }
+${b} .n-Yh7q_frame[data-variant=tile] { border-radius: var(--dsw-radius-lg) !important; }
+${b} :is(.GRgSLq_add) { border-radius: 999px !important; }
+${b} .GRgSLq_select { border-radius: var(--dsw-radius-sm) !important; }
+${b} .GRgSLq_card { border-radius: var(--dsw-radius-panel) !important; }
+${b} .GRgSLq_primary:not(:disabled) { border-radius: 999px !important; }
+${b} :is(.EEnIVa_card,.jrmgQW_modelRow,.m2i3Fa_card,.V7pFBG_approval,.Zf6DNq_card) {
+  border-radius: var(--dsw-radius-lg) !important;
+}
+${b} :is(.m2i3Fa_search,.AnXs9G_options input[type=search]) {
+  border-radius: var(--dsw-radius-md) !important;
+}
+${b} .AnXs9G_options :is(input:not([type]),input[type=text],input[type=number],select,textarea) {
+  border-radius: var(--dsw-radius-md) !important;
+}
+${b} :is([role="menu"],[role="listbox"]) { border-radius: var(--dsw-radius-lg) !important; }
+${b} :is([role="menuitem"],[role="option"]) { border-radius: var(--dsw-radius-md) !important; }
+${b} :is(.eHXGia_bubble,[role=tooltip]) { border-radius: var(--dsw-radius-sm) !important; }
+${b} .YND1Ca_dialog { border-radius: var(--dsw-radius-panel) !important; }
+${b} :is(.KGxpjW_card,._4xPJAW_surface) { border-radius: var(--dsw-radius-lg) !important; }
+${b} ._4xPJAW_compact { border-radius: var(--dsw-radius-md) !important; }
+${b} .DONvYq_field { border-radius: 0 !important; }
+${b} :is(.dqzJAG_wrap,.O0EOaW_button,.VgtyVW_control) { border-radius: var(--dsw-radius-md) !important; }
+${b} .PoE2lq_switch { border-radius: 999px !important; }
+${b} .PoE2lq_thumb { border-radius: 50% !important; }
+${b} :is(.VgtyVW_indicator,.VgtyVW_tab) { border-radius: var(--dsw-radius-sm) !important; }
+${b} .PbX5Va_key { border-radius: 4px !important; }
+${b} .i9XceG_item { border-radius: var(--dsw-radius-md) !important; }
+${b} .YktDMq_block { border-radius: var(--dsl-terminal-radius, var(--dsw-radius-lg)) !important; }
+${b} .IeL-4W_toast { border-radius: var(--dsw-radius-lg) !important; }
+${b} .Iwzhua_themeCube { border-radius: var(--dsw-radius-md) !important; }
 `;
 }
 
@@ -7199,6 +7288,7 @@ const LOCALES = {
     unavailable: "资源服务暂时不可用。请检查主题插件是否已加载。",
     preset: "界面配色", presetFollow: "跟随 DSH", presetDark: "深色", presetLight: "浅色",
     chamfer: "边角样式", chamferFull: "切角", chamferSubtle: "小切角", chamferOff: "直角",
+    nativeRadius: "恢复原生圆角", nativeRadiusDesc: "仅常规 DSH 控件使用宿主默认圆角，保留终末地配色、字体与动效。",
     fonts: "界面字体", fontsFull: "终末地", fontsSystem: "系统默认",
     radialSettings: "使用 Watch 设置首页", radialSettingsDesc: "打开设置时先进入 Watch，选择分区后调整选项。",
     heroStage: "新会话欢迎页", hudChrome: "状态栏", gridCanvas: "PRTS 背景点阵", gridOpacity: "点阵不透明度",
@@ -7230,6 +7320,7 @@ const LOCALES = {
     unavailable: "Theme resources are unavailable. Check that the plugin is loaded.",
     preset: "Color scheme", presetFollow: "Follow DSH", presetDark: "Dark", presetLight: "Light",
     chamfer: "Corners", chamferFull: "Cut", chamferSubtle: "Subtle", chamferOff: "Square",
+    nativeRadius: "Native control radii", nativeRadiusDesc: "Restore host corner radii on regular DSH controls while keeping the Endfield palette, fonts and motion.",
     fonts: "Typeface", fontsFull: "Endfield", fontsSystem: "System",
     radialSettings: "Use Watch as settings home", radialSettingsDesc: "Open Watch first when opening Settings, then pick a section.",
     heroStage: "Welcome screen", hudChrome: "Status bar", gridCanvas: "PRTS dot pattern", gridOpacity: "Pattern opacity",
@@ -7473,6 +7564,7 @@ function makeSettingsPanel(React, controller, t) {
         choices("settingsPlate", ["industrial","scene","plain"]),
         choices("fonts", ["full", "system"]),
         choices("chamfer", ["full", "subtle", "off"]),
+        toggle("nativeRadius", "nativeRadiusDesc"),
         toggle("radialSettings", "radialSettingsDesc"),
         toggle("heroStage"),
         toggle("hudChrome")),
@@ -8842,6 +8934,7 @@ const DEFAULT_CFG = {
   enabled: true,
   preset: "follow",
   chamfer: "full",
+  nativeRadius: false,
   hudChrome: true,
   gridCanvas: true,
   gridOpacity: 0.55,
@@ -8991,7 +9084,7 @@ function createPlugin(React, ReactDOM) {
         }
       };
 
-      const domKeys = ["plate", "enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
+      const domKeys = ["plate", "enabled", "scheme", "chamfer", "native-radius", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
       function setFlag(body, name, value) {
         const attr = "data-ef-" + name;
         if (body.getAttribute(attr) !== value) body.setAttribute(attr, value);
@@ -9023,6 +9116,7 @@ function createPlugin(React, ReactDOM) {
             setFlag(b, "enabled", "1");
             setFlag(b, "scheme", resolvedScheme());
             setFlag(b, "chamfer", cfg.chamfer);
+            setFlag(b, "native-radius", cfg.nativeRadius ? "1" : "0");
             setFlag(b, "hud", cfg.hudChrome ? "1" : "0");
             setFlag(b, "motion", motion);
             setFlag(b, "plate", cfg.settingsPlate);
@@ -9046,14 +9140,14 @@ function createPlugin(React, ReactDOM) {
             }
           } else resetDom(b);
         }
-        const nextPreset = cfg.enabled ? cfg.preset : null;
+        const nextPreset = cfg.enabled ? cfg.preset + (cfg.nativeRadius ? "|native" : "|skinned") : null;
         if (nextPreset === activePreset) return;
         activePreset = nextPreset;
         disposeTokens?.();
-        disposeTokens = cfg.enabled ? ctx.theme.overrideTokens("dsh-theme-endfield", buildTokensForPreset(cfg.preset)) : null;
+        disposeTokens = cfg.enabled ? ctx.theme.overrideTokens("dsh-theme-endfield", buildTokensForPreset(cfg.preset, cfg.nativeRadius)) : null;
       };
 
-      const visualKeys = ["enabled", "preset", "chamfer", "fonts", "heroStage", "hudChrome",
+      const visualKeys = ["enabled", "preset", "chamfer", "nativeRadius", "fonts", "heroStage", "hudChrome",
         "settingsPlate", "cardArt", "customAvatar", "radialSettings", "customAssistantAvatar", "assistantName"];
       let presented = cfg;
       function presentConfig(prev) {
@@ -9249,7 +9343,7 @@ function createPlugin(React, ReactDOM) {
         if (!style) {
           style = document.createElement("style");
           style.id = STYLE_ID;
-          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish(), buildTerminalStyles()].join("\n");
+          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish(), buildTerminalStyles(), buildNativeRadiusStyles()].join("\n");
           document.head.appendChild(style);
         }
         return () => {

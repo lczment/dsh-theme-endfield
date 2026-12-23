@@ -23,6 +23,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   preset: "follow", // "follow" | "light" | "dark"
   chamfer: "full", // "full" | "subtle" | "off"
+  nativeRadius: false,
   hudChrome: true,
   gridCanvas: true,
   gridOpacity: 0.55,
@@ -115,6 +116,7 @@ export function sanitizeConfig(raw) {
     enabled: typeof src.enabled === "boolean" ? src.enabled : DEFAULT_CONFIG.enabled,
     preset: PRESETS.has(src.preset) ? src.preset : DEFAULT_CONFIG.preset,
     chamfer: CHAMFERS.has(src.chamfer) ? src.chamfer : DEFAULT_CONFIG.chamfer,
+    nativeRadius: typeof src.nativeRadius === "boolean" ? src.nativeRadius : DEFAULT_CONFIG.nativeRadius,
     hudChrome: typeof src.hudChrome === "boolean" ? src.hudChrome : DEFAULT_CONFIG.hudChrome,
     gridCanvas: typeof src.gridCanvas === "boolean" ? src.gridCanvas : DEFAULT_CONFIG.gridCanvas,
     gridOpacity: Number(clamp(src.gridOpacity, 0, 1, DEFAULT_CONFIG.gridOpacity).toFixed(2)),

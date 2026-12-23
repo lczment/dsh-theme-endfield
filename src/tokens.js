@@ -52,6 +52,8 @@ export const ENDFIELD_TOKENS = {
   "--dsw-alias-label-secondary": { light: "#44464B", dark: "#BCBDBF" },
   "--dsw-alias-label-tertiary": { light: "#6A6D73", dark: "#989B9D" },
   "--dsw-alias-label-caption": { light: "#67696C", dark: "#909394" },
+  "--dsw-alias-label-deep-diving": { light: "#5A5D63", dark: "#ADB0B1" },
+  "--dsw-alias-label-deep-diving-shimmer": { light: "#141414", dark: "#FFEC1F" },
   "--dsw-alias-label-dimmed": { light: "#B8B7B0", dark: "#3A3E47" },
 
   "--dsw-alias-markdown-citation": { light: "#DAD8D0", dark: "#303030" },
@@ -103,12 +105,28 @@ export const ENDFIELD_TOKENS = {
   "--dsw-specific-tip": { light: "#EAE9E4", dark: "#262626" },
 };
 
-export function buildTokensForPreset(preset) {
-  if (preset !== "light" && preset !== "dark") return ENDFIELD_TOKENS;
+const RADIUS_TOKENS = new Set([
+  "--dsw-radius-sm",
+  "--dsw-radius-md",
+  "--dsw-radius-lg",
+  "--dsw-radius-xl",
+  "--dsw-radius-panel",
+]);
+
+export function buildTokensForPreset(preset, nativeRadius = false) {
+  let tokens = ENDFIELD_TOKENS;
+  if (preset === "light" || preset === "dark") {
+    const out = {};
+    for (const [key, pair] of Object.entries(ENDFIELD_TOKENS)) {
+      const val = pair[preset];
+      out[key] = { light: val, dark: val };
+    }
+    tokens = out;
+  }
+  if (!nativeRadius) return tokens;
   const out = {};
-  for (const [key, pair] of Object.entries(ENDFIELD_TOKENS)) {
-    const val = pair[preset];
-    out[key] = { light: val, dark: val };
+  for (const [key, pair] of Object.entries(tokens)) {
+    if (!RADIUS_TOKENS.has(key)) out[key] = pair;
   }
   return out;
 }

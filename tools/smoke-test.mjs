@@ -393,9 +393,14 @@ function testClient() {
 
   plugin.apply(fakeCtx);
   assert.ok(overriddenTokens, "tokens should be overridden");
+  assert.equal(DEFAULT_CONFIG.nativeRadius, false, "nativeRadius must default to off");
+  assert.ok(overriddenTokens["--dsw-radius-panel"], "default theme keeps its radius tokens");
   for (const [k, v] of Object.entries(overriddenTokens)) {
     assert.ok(v && typeof v.light === "string" && typeof v.dark === "string", `token ${k} must be {light, dark}`);
   }
+  assert.ok(clientCode.includes("data-ef-native-radius"), "missing native-radius DOM state");
+  assert.ok(clientCode.includes("clip-path: none !important"), "native radius must cancel the new-session chamfer");
+  assert.ok(clientCode.includes("background-color: transparent !important"), "native radius must restore the image gallery backdrop");
 
   const slotNames = registeredSlots.map((s) => `${s.opts.name}:${s.opts.priority ?? 0}`);
   assert.ok(slotNames.includes("conversation.hero.brand.mark:-10"), "missing native landing slot");
@@ -423,6 +428,12 @@ function testClient() {
       clientCode.includes("backdrop-filter: none !important") &&
       !clientCode.includes("z-index: 120 !important"),
     "popup menus must disable clip-path/backdrop-filter and never stack below Settings overlay (z-index 1000)",
+  );
+  assert.ok(
+    !clientCode.includes(".V4vHZW_runningText::before") &&
+      clientCode.includes(".V4vHZW_runningIcon > *") &&
+      clientCode.includes(".V4vHZW_runningIcon::before"),
+    "running status icon must replace .V4vHZW_runningIcon and never inject ::before into TextShimmer (.V4vHZW_runningText)",
   );
   assert.ok(
     clientCode.includes('.AnXs9G_overlay[data-ef-radial-open="1"]') &&

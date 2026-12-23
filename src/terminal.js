@@ -140,9 +140,12 @@ body[data-ef-enabled="1"] :is(.hKdVjq_summary,.cr4P6W_summary,.iFrn8G_summary,.V
 body[data-ef-enabled="1"] :is(.hKdVjq_errorSummary,.cr4P6W_errorSummary,.LOmM4q_turnErrorMessage,.m2i3Fa_error) {
   border-inline-start:3px solid var(--ef-bad); padding-inline-start:10px;
 }
-body[data-ef-enabled="1"] .V4vHZW_runningText::before {
-  content:""; display:inline-block; width:14px; height:14px; vertical-align:-2px; margin-inline-end:6px;
-  mask:url('/endfield-theme/assets/img/sns_icon_task.png') center/contain no-repeat; background:var(--ef-mark);
+body[data-ef-enabled="1"] .V4vHZW_runningIcon > * { display:none !important; }
+body[data-ef-enabled="1"] .V4vHZW_runningIcon::before {
+  content:""; position:absolute; inset:0;
+  mask:url('/endfield-theme/assets/img/sns_icon_task.png') center/contain no-repeat;
+  -webkit-mask:url('/endfield-theme/assets/img/sns_icon_task.png') center/contain no-repeat;
+  background:var(--ef-mark);
 }
 /* Each provider can return null on mount. The slot anchors exist before
    their controls do, so reserve the track and baseline from the first paint. */
@@ -330,7 +333,7 @@ body[data-ef-enabled="1"] .ef-place .ef-place-meta[data-old] { left:46px; }
   }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_primary,.ef-pref-action,.AhNOcG_copyButton,.GRgSLq_add):active { scale:.95; }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) :is(.GRgSLq_pending,.mwbuSa_wrap,.ef-id-preview,.n-Yh7q_gallery,.EEnIVa_card,.VJlF5q_thinkBody,.hKdVjq_bodyWrap,.cr4P6W_bodyWrap) { animation:ef-receive .18s var(--ef-ease-out); }
-  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]):not([data-ef-surface-open]) .V4vHZW_runningText::before { animation:ef-signal .86s ease-in-out infinite alternate; }
+  body[data-ef-enabled="1"]:not([data-ef-motion=reduced]):not([data-ef-surface-open]) .V4vHZW_runningIcon::before { animation:ef-signal .86s ease-in-out infinite alternate; }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) .ef-wpc-overlay:not([data-ef-parked]) .ef-map-pin[data-status=busy] .ef-map-base { animation:ef-signal .92s ease-in-out infinite alternate; }
 }
 /* Keep native per-turn collapsing, approvals and copy targets intact. */
@@ -445,5 +448,73 @@ body[data-ef-plate=scene] .AnXs9G_nav { background:color-mix(in srgb,var(--ef-su
   body[data-ef-surface-open] .ef-landscape { animation-play-state:paused!important; }
   body[data-ef-enabled="1"]:not([data-ef-motion=reduced]) [data-chat-call-id] :is([data-tool],[data-program-call]) { transition:border-color 170ms; }
 }
+`;
+}
+
+// Optional compatibility layer: restore the host's own corner radii on regular
+// DSH controls without touching the Endfield palette, type, motion or Watch UI.
+export function buildNativeRadiusStyles() {
+  const b = 'body[data-ef-enabled="1"][data-ef-native-radius="1"]';
+  return `
+${b} .wtg9ga_root:not(.wtg9ga_collapsed) .wtg9ga_newSession {
+  border-radius: var(--dsw-radius-md) !important;
+  clip-path: none !important;
+}
+${b} :is(.wtg9ga_panelRow,.wnFoaW_sessionRow,.wnFoaW_projectRow) {
+  border-radius: var(--dsw-radius-md) !important;
+}
+${b} :is(.LOmM4q_bubble,.LOmM4q_userRow ._0b_jRq_bubble,.LOmM4q_userRow [data-message-bubble],[data-message-bubble]) {
+  border-radius: var(--dsw-radius-xl) !important;
+}
+${b} .LOmM4q_fileCard {
+  border-radius: var(--dsw-radius-lg) !important;
+}
+${b} pre {
+  border-radius: 0 !important;
+  border: 0 !important;
+}
+${b} .AhNOcG_block {
+  border-radius: var(--dsl-code-block-border-radius, var(--dsw-radius-lg)) !important;
+}
+${b} .AhNOcG_card {
+  border-radius: 0 !important;
+  border: 0 !important;
+}
+${b} :is([data-code-block-banner],.AhNOcG_banner) {
+  border-radius: var(--dsl-code-block-border-radius, var(--dsw-radius-lg))
+    var(--dsl-code-block-border-radius, var(--dsw-radius-lg)) 0 0 !important;
+}
+${b} .n-Yh7q_gallery { background-color: transparent !important; }
+${b} .n-Yh7q_frame { border-radius: var(--dsw-radius-xl) !important; }
+${b} .n-Yh7q_frame[data-variant=tile] { border-radius: var(--dsw-radius-lg) !important; }
+${b} :is(.GRgSLq_add) { border-radius: 999px !important; }
+${b} .GRgSLq_select { border-radius: var(--dsw-radius-sm) !important; }
+${b} .GRgSLq_card { border-radius: var(--dsw-radius-panel) !important; }
+${b} .GRgSLq_primary:not(:disabled) { border-radius: 999px !important; }
+${b} :is(.EEnIVa_card,.jrmgQW_modelRow,.m2i3Fa_card,.V7pFBG_approval,.Zf6DNq_card) {
+  border-radius: var(--dsw-radius-lg) !important;
+}
+${b} :is(.m2i3Fa_search,.AnXs9G_options input[type=search]) {
+  border-radius: var(--dsw-radius-md) !important;
+}
+${b} .AnXs9G_options :is(input:not([type]),input[type=text],input[type=number],select,textarea) {
+  border-radius: var(--dsw-radius-md) !important;
+}
+${b} :is([role="menu"],[role="listbox"]) { border-radius: var(--dsw-radius-lg) !important; }
+${b} :is([role="menuitem"],[role="option"]) { border-radius: var(--dsw-radius-md) !important; }
+${b} :is(.eHXGia_bubble,[role=tooltip]) { border-radius: var(--dsw-radius-sm) !important; }
+${b} .YND1Ca_dialog { border-radius: var(--dsw-radius-panel) !important; }
+${b} :is(.KGxpjW_card,._4xPJAW_surface) { border-radius: var(--dsw-radius-lg) !important; }
+${b} ._4xPJAW_compact { border-radius: var(--dsw-radius-md) !important; }
+${b} .DONvYq_field { border-radius: 0 !important; }
+${b} :is(.dqzJAG_wrap,.O0EOaW_button,.VgtyVW_control) { border-radius: var(--dsw-radius-md) !important; }
+${b} .PoE2lq_switch { border-radius: 999px !important; }
+${b} .PoE2lq_thumb { border-radius: 50% !important; }
+${b} :is(.VgtyVW_indicator,.VgtyVW_tab) { border-radius: var(--dsw-radius-sm) !important; }
+${b} .PbX5Va_key { border-radius: 4px !important; }
+${b} .i9XceG_item { border-radius: var(--dsw-radius-md) !important; }
+${b} .YktDMq_block { border-radius: var(--dsl-terminal-radius, var(--dsw-radius-lg)) !important; }
+${b} .IeL-4W_toast { border-radius: var(--dsw-radius-lg) !important; }
+${b} .Iwzhua_themeCube { border-radius: var(--dsw-radius-md) !important; }
 `;
 }

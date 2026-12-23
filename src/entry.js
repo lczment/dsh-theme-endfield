@@ -1,4 +1,4 @@
-import { buildTerminalStyles, WATCH_ACTIONS } from "./terminal.js";
+import { buildNativeRadiusStyles, buildTerminalStyles, WATCH_ACTIONS } from "./terminal.js";
 // Client half entry for @lczment/dsh-theme-endfield
 
 import { makeAppearanceTransition } from "./shell-motion.js";
@@ -19,6 +19,7 @@ const DEFAULT_CFG = {
   enabled: true,
   preset: "follow",
   chamfer: "full",
+  nativeRadius: false,
   hudChrome: true,
   gridCanvas: true,
   gridOpacity: 0.55,
@@ -168,7 +169,7 @@ export function createPlugin(React, ReactDOM) {
         }
       };
 
-      const domKeys = ["plate", "enabled", "scheme", "chamfer", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
+      const domKeys = ["plate", "enabled", "scheme", "chamfer", "native-radius", "hud", "motion", "fonts", "hero", "surface-open", "handoff"];
       function setFlag(body, name, value) {
         const attr = "data-ef-" + name;
         if (body.getAttribute(attr) !== value) body.setAttribute(attr, value);
@@ -200,6 +201,7 @@ export function createPlugin(React, ReactDOM) {
             setFlag(b, "enabled", "1");
             setFlag(b, "scheme", resolvedScheme());
             setFlag(b, "chamfer", cfg.chamfer);
+            setFlag(b, "native-radius", cfg.nativeRadius ? "1" : "0");
             setFlag(b, "hud", cfg.hudChrome ? "1" : "0");
             setFlag(b, "motion", motion);
             setFlag(b, "plate", cfg.settingsPlate);
@@ -223,14 +225,14 @@ export function createPlugin(React, ReactDOM) {
             }
           } else resetDom(b);
         }
-        const nextPreset = cfg.enabled ? cfg.preset : null;
+        const nextPreset = cfg.enabled ? cfg.preset + (cfg.nativeRadius ? "|native" : "|skinned") : null;
         if (nextPreset === activePreset) return;
         activePreset = nextPreset;
         disposeTokens?.();
-        disposeTokens = cfg.enabled ? ctx.theme.overrideTokens("dsh-theme-endfield", buildTokensForPreset(cfg.preset)) : null;
+        disposeTokens = cfg.enabled ? ctx.theme.overrideTokens("dsh-theme-endfield", buildTokensForPreset(cfg.preset, cfg.nativeRadius)) : null;
       };
 
-      const visualKeys = ["enabled", "preset", "chamfer", "fonts", "heroStage", "hudChrome",
+      const visualKeys = ["enabled", "preset", "chamfer", "nativeRadius", "fonts", "heroStage", "hudChrome",
         "settingsPlate", "cardArt", "customAvatar", "radialSettings", "customAssistantAvatar", "assistantName"];
       let presented = cfg;
       function presentConfig(prev) {
@@ -426,7 +428,7 @@ export function createPlugin(React, ReactDOM) {
         if (!style) {
           style = document.createElement("style");
           style.id = STYLE_ID;
-          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish(), buildTerminalStyles()].join("\n");
+          style.textContent = [buildStylesheet(), buildSettingsPolish(), buildWatchPolish(), buildTerminalStyles(), buildNativeRadiusStyles()].join("\n");
           document.head.appendChild(style);
         }
         return () => {
